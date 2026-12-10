@@ -207,3 +207,37 @@ test('the demo handler never reads the private budget table (no ceilings loaded 
   await chat(handler, { agentKey: `advocate:${ADVOCATE}`, message: 'What is my limit?' });
   assert.ok(!reads.includes('traveler_private'));
 });
+
+test('fail safe: missing, empty, NaN, negative or decimal caps use the defaults 5 and 200 and never reach the counter as null/NaN', async () => {
+  for (const bad of [undefined, '', 'lots', '-3', '2.5', 'NaN', 'null', ' ']) {
+    const { handler, deps } = await setup({ DEMO_CHAT_PER_VISITOR_DAILY: bad, DEMO_CHAT_GLOBAL_DAILY: bad });
+    const seen = [];
+    const orig = deps.repo.demoChatTake.bind(deps.repo);
+    deps.repo.demoChatTake = async (...a) => { seen.push(a); return orig(...a); };
+    const r = await chat(handler, { agentKey: 'facilitator', message: 'hi' });
+    assert.equal(r.body.perVisitorLimit, 5, String(bad));
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0][1], 5); assert.equal(seen[0][2], 200);
+    assert.ok(Number.isInteger(seen[0][1]) && Number.isInteger(seen[0][2]));
+  }
+  const zero = await setup({ DEMO_CHAT_PER_VISITOR_DAILY: '0' });
+  const z = await chat(zero.handler, { agentKey: 'facilitator', message: 'hi' });
+  assert.equal(z.body.canned, true); assert.equal(z.body.reason, 'visitor_cap');
+  assert.equal(zero.claude.calls.length, 0);
+});
+
+test('fail safe: any error from the counter (for example 22023 on a bad cap) is a canned reply with no Claude call', async () => {
+  const { DbError } = await import('../../netlify/lib/repo.mjs');
+  for (const err of [new DbError('22023'), new Error('boom')]) {
+    const { handler, claude, deps } = await setup();
+    deps.repo.demoChatTake = async () => { throw err; };
+    const r = await chat(handler, { agentKey: 'facilitator', message: 'hi' });
+    assert.equal(r.status, 200); assert.equal(r.body.canned, true);
+    assert.equal(r.body.remainingToday, 0);
+    assert.equal(claude.calls.length, 0);
+  }
+  const { handler, claude, deps } = await setup();
+  deps.repo.demoChatTake = async () => null; // malformed result
+  assert.equal((await chat(handler, { agentKey: 'facilitator', message: 'hi' })).body.canned, true);
+  assert.equal(claude.calls.length, 0);
+});

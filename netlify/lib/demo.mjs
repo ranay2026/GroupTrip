@@ -12,9 +12,11 @@ export function visitorHash(salt, todayUTC, ip) {
   return createHash('sha256').update(`${salt}:${todayUTC}:${ip}`).digest('hex');
 }
 
+/** Strict non-negative integer from env text; anything else (missing, empty, NaN, negative, decimal) uses the default. */
 export function intFromEnv(value, fallback) {
-  const n = Number.parseInt(String(value ?? ''), 10);
-  return Number.isInteger(n) && n >= 0 && n <= 100000 ? n : fallback;
+  const t = typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '';
+  if (!/^\d{1,6}$/.test(t)) return fallback;
+  return Number(t);
 }
 
 /** The salt must be at least 32 characters, otherwise demo chat fails closed (canned replies only). */

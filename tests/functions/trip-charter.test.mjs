@@ -62,8 +62,9 @@ test('cast_shape_vote: only while voting, only this trip\'s shapes, up to 3 uniq
     assert.equal(r.status, 400, JSON.stringify(ids));
     assert.equal(r.body.error.field, 'shapeIds');
   }
-  const other = await setup();
-  assert.equal((await vote(t, w.members[1], [other.rows[0].id])).status, 400, 'a shape from another trip is rejected');
+  const other = await h.seedTrip({ travelers: 0 });
+  const foreign = await h.repo.replaceShapes(other.tripId, [shapeRow(other.tripId, 0)]);
+  assert.equal((await vote(t, w.members[1], [foreign[0].id])).status, 400, 'a shape from another trip is rejected');
 });
 
 test('cast_shape_vote after the voting deadline is deadline_passed', async () => {
