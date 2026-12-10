@@ -10,7 +10,7 @@ export function sortReasons(codes) {
 }
 
 // A number token: grouped (2,400 / 2 400 / 2.400 / 2,400.50) or plain (2400 / 2.4), with an optional k suffix.
-const TOKEN = /(?<![\d.,])(\d{1,3}(?:[   ,.]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d+)?)(?:\s?([kK])(?![A-Za-z]))?/g;
+const TOKEN = /(?<![\d.,])(\d{1,3}(?:[   ,.]\d{3})+(?:[.,]\d{1,2})?(?!\d)|\d+(?:[.,]\d+)?)(?:\s?([kK])(?![A-Za-z]))?/g;
 const GROUPED = /^(\d{1,3}(?:[   ,.]\d{3})+)(?:[.,](\d{1,2}))?$/;
 
 function candidates(text, kilo) {

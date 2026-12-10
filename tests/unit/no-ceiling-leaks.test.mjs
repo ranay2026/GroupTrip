@@ -34,7 +34,7 @@ test('no endpoint file lives outside netlify/functions, and netlify/lib has no f
 test('keys are read only from the environment: no key-like literals in code or tests', () => {
   const bad = /sk-ant-|sb_secret_|eyJhbGciOi|api[_-]?key\s*[:=]\s*['"][^'"]{12,}/i;
   for (const f of [...files('netlify'), ...files('public/js/lib'), ...files('tests/helpers'), ...files('tests/unit'), ...files('tests/functions')]) {
-    if (rel(f).endsWith('no-ceiling-leaks.test.mjs')) continue;
+    if (/no-ceiling-leaks\.test\.mjs$|frontend-static\.test\.mjs$/.test(rel(f))) continue; // scanners that name the patterns
     assert.ok(!bad.test(readFileSync(f, 'utf8')), `${rel(f)} contains a key-like literal`);
   }
 });

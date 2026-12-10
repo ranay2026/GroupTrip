@@ -34,3 +34,4 @@ Build secure, reliable Netlify Functions that are the only path to the Claude AP
 ## Notes log
 Add dated bullets when you learn something durable. No secrets and no personal details.
 - 2026-12-10: knowledge folder created.
+- 2026-12-10: v1 functions built (T6). Shared server code is in netlify/lib; the repo layer runs on a tiny table API so tests use the real queries on an in-memory db (tests/helpers/fake-repo.mjs). Scrub regex must not mis-group digits ("100 2400"). Sync Claude calls: one per request; scores/flags never returned.

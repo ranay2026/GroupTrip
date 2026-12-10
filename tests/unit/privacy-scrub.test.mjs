@@ -55,3 +55,9 @@ test('filter reason text is generic, fixed order, never varies', () => {
   assert.equal(FILTER_REASON_TEXT.dates, 'Conflicts with the trip dates');
   for (const v of Object.values(FILTER_REASON_TEXT)) assert.ok(!/\d/.test(v));
 });
+
+test('a ceiling right after another number is still found (no mis-grouping)', () => {
+  assert.equal(s('step 100 2400 total').value, `step 100 ${HIDDEN} total`);
+  assert.equal(s('ids 12 3182').value, `ids 12 ${HIDDEN}`);
+  assert.equal(s('1 2 400').redactions, 1);
+});
