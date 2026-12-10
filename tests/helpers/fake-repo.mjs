@@ -196,7 +196,8 @@ export function createHarness({ now = () => FIXED_NOW } = {}) {
         await mem.db.insert('traveler_private', [{ member_id: members[i].memberId, trip_id: trip.id, user_id: members[i].userId, budget_ceiling_usd: ceilings[i] }]);
       }
       tripN += 1;
-      await repo.upsertInvite(trip.id, `ABCD${String(tripN).padStart(4, '2')}`);
+      const L = 'ABCDEFGHJKMNPQRSTUVWXYZ';
+      await repo.upsertInvite(trip.id, `ABCD${L[tripN % L.length]}${L[Math.floor(tripN / L.length) % L.length]}EF`);
       return { tripId: trip.id, organizer: members[0], members, ceilings };
     }
   };

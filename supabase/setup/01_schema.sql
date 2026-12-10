@@ -55,8 +55,14 @@
 --     decision cleans up.
 --  8. 'created_at' is added to every table, also where the contract lists
 --     fetched_at/updated_at only.
---  9. alter default privileges: new tables created later by this role will not
---     be auto-granted to anon/authenticated (defence in depth).
+--  9. alter default privileges: new tables, sequences and functions created later by
+--     this role are not auto-granted to anon/authenticated, and new functions are not
+--     executable by PUBLIC (defence in depth; security review N1).
+-- 10. service_role gets select/insert/update/delete only (no truncate/trigger/references).
+-- 11. decision_log.decision_id is ON DELETE NO ACTION (security review N2): deleting a lone
+--     decision that has log rows is refused; deleting the whole trip still works.
+-- 12. demo_chat_take raises 22023 on a null or negative cap (fails closed, review B1) and
+--     checks the global cap before creating a visitor row (review N4).
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -355,7 +361,7 @@ create table if not exists public.option_flags (
 create table if not exists public.decision_log (
   id          uuid primary key default gen_random_uuid(),
   trip_id     uuid not null references public.trips (id) on delete cascade,
-  decision_id uuid references public.decisions (id) on delete cascade,
+  decision_id uuid references public.decisions (id) on delete no action,
   kind        text not null check (kind in ('charter_locked','decision_approved','decision_skipped',
                                             'round_vetoed','dates_outside_window')),
   entry       jsonb not null,
@@ -455,6 +461,23 @@ begin
     alter table public.decisions
       add constraint decisions_final_option_fk
       foreign key (final_option_id) references public.options (id) on delete set null;
+  end if;
+end
+$$;
+
+-- decision_log.decision_id must be "no action" (a lone decision delete is refused so the
+-- append-only log cannot be bypassed; deleting a whole trip still works because the
+-- trip_id cascade removes the log rows first). Re-fix tables created by an older run.
+do $$
+begin
+  if exists (select 1 from pg_constraint
+             where conname = 'decision_log_decision_id_fkey'
+               and conrelid = 'public.decision_log'::regclass
+               and confdeltype <> 'a') then
+    alter table public.decision_log drop constraint decision_log_decision_id_fkey;
+    alter table public.decision_log
+      add constraint decision_log_decision_id_fkey
+      foreign key (decision_id) references public.decisions (id) on delete no action;
   end if;
 end
 $$;
@@ -692,23 +715,31 @@ begin
   if p_bucket is null or p_bucket = '' or p_bucket = 'global' or char_length(p_bucket) > 128 then
     raise exception 'invalid bucket' using errcode = '22023';
   end if;
+  -- fail closed: a missing or invalid cap must never mean "no limit"
+  if p_per_visitor is null or p_global is null or p_per_visitor < 0 or p_global < 0 then
+    raise exception 'invalid cap' using errcode = '22023';
+  end if;
 
   delete from public.demo_chat_usage where day < v_today - 1;
 
+  -- always lock in the same order (global, then visitor) so two callers cannot deadlock
   insert into public.demo_chat_usage (day, bucket, count) values (v_today, 'global', 0)
     on conflict (day, bucket) do nothing;
-  insert into public.demo_chat_usage (day, bucket, count) values (v_today, p_bucket, 0)
-    on conflict (day, bucket) do nothing;
-
-  -- always lock in the same order (global, then visitor) so two callers cannot deadlock
   select u.count into v_global
   from public.demo_chat_usage u where u.day = v_today and u.bucket = 'global' for update;
+
+  -- global cap first, and BEFORE any visitor row is created (no row growth once capped)
+  if v_global >= p_global then
+    select coalesce((select u.count from public.demo_chat_usage u
+                      where u.day = v_today and u.bucket = p_bucket), 0) into v_visitor;
+    return jsonb_build_object('allowed', false, 'reason', 'global_cap', 'visitorCount', v_visitor);
+  end if;
+
+  insert into public.demo_chat_usage (day, bucket, count) values (v_today, p_bucket, 0)
+    on conflict (day, bucket) do nothing;
   select u.count into v_visitor
   from public.demo_chat_usage u where u.day = v_today and u.bucket = p_bucket for update;
 
-  if v_global >= p_global then
-    return jsonb_build_object('allowed', false, 'reason', 'global_cap', 'visitorCount', v_visitor);
-  end if;
   if v_visitor >= p_per_visitor then
     return jsonb_build_object('allowed', false, 'reason', 'visitor_cap', 'visitorCount', v_visitor);
   end if;
@@ -741,14 +772,17 @@ grant execute on function public.demo_chat_take(text, int, int)        to servic
 revoke all on function public.set_updated_at()            from public, anon, authenticated;
 revoke all on function public.guard_owner_keys()          from public, anon, authenticated;
 revoke all on function public.decision_log_append_only()  from public, anon, authenticated;
--- text_array_ok() keeps its default execute (CHECK constraints call it as the inserting role).
+-- text_array_ok() must stay executable by everyone (CHECK constraints call it as the inserting role).
+-- It is pure and reads no data. Granted explicitly because of the default-privilege change in section 4.
+grant execute on function public.text_array_ok(text[], int, int) to public, anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------
 -- 4. Table grants (explicit; nothing relies on platform defaults)
 -- ---------------------------------------------------------------------
 grant usage on schema public to anon, authenticated, service_role;
 
--- Start from zero for the browser roles on every table we own ...
+-- Start from zero for the browser roles (and the service role, so platform default grants such as
+-- TRUNCATE are removed) on every table we own ...
 revoke all on table
   public.profiles, public.trips, public.trip_invites, public.trip_members,
   public.charter_answers, public.traveler_private, public.charter_shapes,
@@ -757,10 +791,11 @@ revoke all on table
   public.option_flags, public.decision_log, public.chat_messages,
   public.agent_calls, public.fx_rates, public.fx_currencies,
   public.weather_cache, public.demo_chat_usage
-from anon, authenticated;
+from anon, authenticated, service_role;
 
--- ... and the server (service role) gets everything.
-grant all on table
+-- ... and the server (service role) gets select/insert/update/delete (no truncate,
+-- trigger or references: the server never needs them).
+grant select, insert, update, delete on table
   public.profiles, public.trips, public.trip_invites, public.trip_members,
   public.charter_answers, public.traveler_private, public.charter_shapes,
   public.shape_votes, public.commitments, public.decisions, public.options,
@@ -791,3 +826,9 @@ grant select, insert, update on table public.traveler_private to authenticated;
 -- Tables created later by this role are not auto-granted to the browser roles.
 alter default privileges in schema public revoke all on tables from anon, authenticated;
 alter default privileges in schema public revoke all on functions from anon, authenticated;
+-- PostgreSQL gives EXECUTE to PUBLIC on every new function; take that default away too, so a
+-- function added later is NOT callable by anon unless someone grants it on purpose.
+alter default privileges revoke execute on functions from public;
+-- Sequences: the browser roles never need them.
+revoke all on all sequences in schema public from anon, authenticated;
+alter default privileges in schema public revoke all on sequences from anon, authenticated;

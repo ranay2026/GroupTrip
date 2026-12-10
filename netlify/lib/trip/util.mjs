@@ -34,7 +34,8 @@ export const INVITE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export function newInviteCode(randomBytes) {
   let out = '';
   const limit = 256 - (256 % INVITE_ALPHABET.length);
-  while (out.length < 8) {
+  for (let attempt = 0; out.length < 8; attempt++) {
+    if (attempt > 20) throw new Error('random source failed');
     for (const b of randomBytes(16)) {
       if (b < limit && out.length < 8) out += INVITE_ALPHABET[b % INVITE_ALPHABET.length];
     }

@@ -100,6 +100,9 @@ begin
   raise exception 'FAIL [%]: statement should have failed', label;
 end $f$;
 
+-- Functions created after setup are not executable by default (see 01_schema.sql, section 4)
+grant execute on all functions in schema rls_test to public;
+
 -- ---------------------------------------------------------------------
 -- Fixture (all invented; created as the admin role, so RLS does not apply to it)
 --   users:  u1 owner/organizer, u2 member, u3 NOT a member, u4 removed member, u5 member without answers
@@ -223,6 +226,15 @@ select rls_test.expect_none('anon cannot read the demo ceilings', $q$select 1 fr
 select rls_test.expect_denied('anon cannot insert', $q$insert into public.traveler_private (member_id, trip_id, user_id, budget_ceiling_usd) values ('30000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001', 5)$q$);
 select rls_test.expect_denied('anon cannot update', $q$update public.traveler_private set budget_ceiling_usd = 1$q$);
 
+reset role;
+do $$ begin perform set_config('request.jwt.claims', '{"sub":"10000000-0000-4000-8000-000000000002","role":"authenticated"}', true); end $$;
+set local role authenticated;
+-- no error oracle, no side channel (run first, while the owner's ceiling is still 1111)
+select rls_test.expect_denied('insert with the owner''s member_id is an RLS violation (no unique-key error, no existence oracle)', $q$insert into public.traveler_private (member_id, trip_id, user_id, budget_ceiling_usd) values ('30000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002', 1)$q$);
+select rls_test.expect_denied('upsert (on conflict do update) on the owner''s row is refused', $q$insert into public.traveler_private (member_id, trip_id, user_id, budget_ceiling_usd) values ('30000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002', 1) on conflict (member_id) do update set budget_ceiling_usd = 1$q$);
+select rls_test.expect_count('divide-by-zero side channel raises nothing (the owner''s row is never evaluated)', $q$select 1 from public.traveler_private where 1 / (budget_ceiling_usd - 1111) > 1000$q$, 0);
+select rls_test.expect_count('count with a filter on the owner''s value is 0', $q$select 1 from public.traveler_private where budget_ceiling_usd = 1111$q$, 0);
+select rls_test.expect_count('count with a range filter only counts own rows', $q$select 1 from public.traveler_private where budget_ceiling_usd between 1000 and 1200$q$, 0);
 -- owner (u1): sees and edits only their own row
 reset role;
 do $$ begin perform set_config('request.jwt.claims', '{"sub":"10000000-0000-4000-8000-000000000001","role":"authenticated"}', true); end $$;

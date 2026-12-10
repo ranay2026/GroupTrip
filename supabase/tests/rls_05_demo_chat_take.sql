@@ -100,6 +100,9 @@ begin
   raise exception 'FAIL [%]: statement should have failed', label;
 end $f$;
 
+-- Functions created after setup are not executable by default (see 01_schema.sql, section 4)
+grant execute on all functions in schema rls_test to public;
+
 -- ---------------------------------------------------------------------
 -- Fixture (all invented; created as the admin role, so RLS does not apply to it)
 --   users:  u1 owner/organizer, u2 member, u3 NOT a member, u4 removed member, u5 member without answers
@@ -251,6 +254,17 @@ select rls_test.expect_count('yesterday''s rows survive', $q$select 1 from publi
 -- bad input
 select rls_test.expect_error('bucket "global" is refused', $q$select public.demo_chat_take('global', 2, 3)$q$, array['22023']);
 select rls_test.expect_error('empty bucket is refused', $q$select public.demo_chat_take('', 2, 3)$q$, array['22023']);
+-- N4: once the global cap is hit, a new visitor gets no ledger row
+select rls_test.expect_count('no row was created for the visitor refused by the global cap', $q$select 1 from public.demo_chat_usage where bucket = 'v3'$q$, 0);
+-- B1: null or negative caps fail closed and count nothing
+select rls_test.expect_error('null per-visitor cap raises', $q$select public.demo_chat_take('vnull', null, 3)$q$, array['22023']);
+select rls_test.expect_error('null global cap raises', $q$select public.demo_chat_take('vnull', 2, null)$q$, array['22023']);
+select rls_test.expect_error('both caps null raise', $q$select public.demo_chat_take('vnull', null, null)$q$, array['22023']);
+select rls_test.expect_error('negative per-visitor cap raises', $q$select public.demo_chat_take('vnull', -1, 3)$q$, array['22023']);
+select rls_test.expect_error('negative global cap raises', $q$select public.demo_chat_take('vnull', 2, -1)$q$, array['22023']);
+select rls_test.expect_count('refused calls created no ledger row', $q$select 1 from public.demo_chat_usage where bucket = 'vnull'$q$, 0);
+select rls_test.expect_value('refused calls did not change the global counter', $q$select count::text from public.demo_chat_usage where bucket = 'global' and day = (now() at time zone 'utc')::date$q$, '3');
+select rls_test.expect_value('cap 0 means nothing is allowed (not unlimited)', $q$select (r->>'allowed') from (select public.demo_chat_take('vzero', 0, 3) r) x$q$, 'false');
 -- nothing about the message is stored: the ledger has only day, bucket, count
 select rls_test.expect_count('ledger columns are only day, bucket, count, created_at', $q$select 1 from information_schema.columns where table_schema = 'public' and table_name = 'demo_chat_usage'$q$, 4);
 

@@ -120,7 +120,7 @@ export function startAutoRefresh(fn, ms = 30000, root = document.body) {
     if (document.hidden) return;
     if (hasUnsavedInput(root)) return;
     const active = document.activeElement;
-    if (active && active !== document.body && root.contains(active) && active.id !== 'refresh-btn') return;
+    if (active && active !== document.body && root.contains(active) && active.tagName !== 'H1' && active.id !== 'refresh-btn') return;
     if (document.querySelector('dialog[open]')) return;
     fn();
   }, ms);

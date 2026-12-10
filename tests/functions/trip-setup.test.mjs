@@ -201,5 +201,8 @@ test('invite codes use only unambiguous characters and are not predictable', asy
     seen.add(c);
   }
   assert.ok(seen.size > 195);
-  assert.equal(newInviteCode((n) => Buffer.alloc(n, 255)).length, 8, 'rejected bytes are redrawn, not biased');
+  let first = true;
+  const code = newInviteCode((n) => { if (first) { first = false; return Buffer.alloc(n, 255); } return Buffer.alloc(n, 3); });
+  assert.equal(code, 'D'.repeat(8), 'rejected bytes (>= 248) are redrawn, not wrapped');
+  assert.throws(() => newInviteCode((n) => Buffer.alloc(n, 255)), /random source/);
 });

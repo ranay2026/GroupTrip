@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { readFileSync, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, extname } from 'node:path';
-import { tables, privateTables, T, PT, PT2, ME_USER, ids } from './frontend-fixtures.mjs';
+import { tables, privateTables, T, PT, PT2, PT3, PT4, ME_USER, ids } from './frontend-fixtures.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -122,7 +122,8 @@ async function newPage(data, { signedIn = false } = {}) {
   await stubSupabase(context, data);
   const page = await context.newPage();
   const problems = [];
-  page.on('console', (m) => { if (m.type() === 'error') problems.push(`console: ${m.text()}`); });
+  // A stubbed 502 (a deliberately failing agent step) is logged by the browser as a console error. That is expected.
+  page.on('console', (m) => { if (m.type() === 'error' && !/status of 502/.test(m.text())) problems.push(`console: ${m.text()}`); });
   page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
   page.on('requestfailed', (r) => problems.push(`requestfailed: ${r.url()}`));
   return { page, problems, context };
@@ -201,6 +202,12 @@ async function visit(page, path, waitFor) {
   t = await text(page);
   check(/Converted using the .* reference rate from Frankfurter\. Your bank or card may use a slightly different rate and add fees\./.test(t), 'demo decision: exact disclosure sentence');
   check(t.includes('€800') && t.includes('≈ US$859'), 'demo decision: both currencies (€800 (≈ US$859))');
+  if (process.env.SMOKE_SHOTS) {
+    await page.screenshot({ path: `${process.env.SMOKE_SHOTS}/demo-decision-desktop.png`, fullPage: true });
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.screenshot({ path: `${process.env.SMOKE_SHOTS}/demo-decision-mobile.png`, fullPage: true });
+    await page.setViewportSize({ width: 1024, height: 800 });
+  }
   check(t.includes('Typical for these dates') && t.includes('Not a forecast.') && t.includes('Weather data by Open-Meteo.com'), 'demo decision: weather card with attribution');
   check(t.includes("Over at least one traveler's budget"), 'demo decision: generic filter reason');
   check(!t.includes('4,000'), 'demo decision: filtered option shows no price or number, only the generic reason');
@@ -276,7 +283,7 @@ async function visit(page, path, waitFor) {
   await page.click('#save-btn');
   await page.waitForSelector('#error-summary');
   t = await text(page);
-  check(t.includes('Budget ceiling must be a whole number above 0.') && t.includes('Choose a trip shape.'), 'preferences: error summary lists fields');
+  check(t.includes('Fix ') && t.includes('things to save:') && t.includes('Budget ceiling must be a whole number above 0.') && t.includes('Choose a trip shape.'), 'preferences: error summary lists the bad fields');
   check(await page.evaluate(() => document.activeElement && document.activeElement.id === 'error-summary'), 'preferences: focus moves to the error summary');
   check(!(await page.title()).includes('1500') && !page.url().includes('1500'), 'preferences: ceiling not in title or URL');
   check(await page.evaluate(() => !JSON.stringify({ ...localStorage }).includes('1500') && !JSON.stringify({ ...sessionStorage }).includes('1500')), 'preferences: ceiling not in web storage');
@@ -299,6 +306,100 @@ async function visit(page, path, waitFor) {
   check(t.includes('AI agents can make mistakes. People decide.'), 'agents: note');
   await page.click('#mode-panel');
   check((await page.locator('#ask-panel').count()) === 1, 'agents: whole panel form');
+
+  // ---- route change moves focus to the h1; confirm dialog: Escape cancels, confirm sends, focus returns ----
+  await page.goto(`${base}/app.html#/trip/${PT}`);
+  await page.waitForSelector('#regen');
+  check(await page.evaluate(() => document.activeElement && document.activeElement.tagName === 'H1'), 'a11y: focus moves to the page heading after the view loads');
+  apiLog.length = 0;
+  await page.click('#regen');
+  await page.waitForSelector('dialog[open] h2');
+  check((await page.locator('dialog[open] h2').innerText()) === 'Make a new invite?', 'dialog: regenerate confirm title');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('dialog', { state: 'detached' });
+  check(!apiLog.some((c) => c.name === 'regenerate_invite') && await page.evaluate(() => document.activeElement && document.activeElement.id === 'regen'), 'dialog: Escape cancels, nothing sent, focus returns to the button');
+  await page.click('#regen');
+  await page.click('dialog button:has-text("Make new invite")');
+  await page.waitForFunction(() => document.getElementById('status').textContent.includes('New invite ready'), null, { timeout: 8000 });
+  check(apiLog.some((c) => c.name === 'regenerate_invite' && c.body.tripId === PT), 'dialog: confirm sends regenerate_invite');
+
+  // ---- charter: run advocates (client-driven, one request per advocate, in join order) ----
+  await page.goto(`${base}/app.html#/trip/${PT4}/charter`);
+  await page.waitForSelector('#run-advocates:not([disabled])');
+  apiLog.length = 0;
+  await page.click('#run-advocates');
+  await page.waitForFunction(() => document.getElementById('status').textContent.includes('2 of 2 advocates done'), null, { timeout: 8000 });
+  const adv = apiLog.filter((c) => c.name === 'advocate_argue');
+  check(adv.length === 2 && adv[0].body.memberId === ids.M(1) && adv[1].body.memberId === ids.M(2), 'charter run: advocate_argue once per member, in join order');
+  check(adv.every((c) => c.auth === 'Bearer stub.access.token' && c.body.tripId === PT4), 'charter run: Authorization Bearer header and tripId sent');
+
+  // ---- whole panel: advocates, researcher, facilitator last; a failed reply does not stop the run ----
+  await page.goto(`${base}/app.html#/trip/${PT4}/agents`);
+  await page.waitForSelector('#mode-panel');
+  await page.click('#mode-panel');
+  await page.fill('#panel-q', 'Where should we go?');
+  apiLog.length = 0;
+  await page.click('#ask-panel');
+  await page.waitForSelector('text=Summary from the facilitator', { timeout: 8000 });
+  const seq = apiLog.filter((c) => c.path === '/api/agent').map((c) => c.name === 'panel_reply' ? `reply:${c.body.agentKey.replace(/.*0000000001/, '')}` : c.name);
+  check(JSON.stringify(seq) === JSON.stringify(['panel_start', 'reply:a1', 'reply:a2', 'reply:researcher', 'panel_summary']), `panel: sequence is start, replies in order, summary last (${seq.join(' > ')})`);
+  t = await text(page);
+  check(t.includes('No answer') && t.includes('Panel summary text') && t.includes('Saved for you only.'), 'panel: failed reply shows "No answer", summary still arrives');
+
+  // ---- board setup (organizer) incl. the outside-window warning ----
+  await page.goto(`${base}/app.html#/trip/${PT3}/board`);
+  await page.waitForSelector('#setup-btn');
+  await page.fill('#trip-start', '2099-09-10');
+  await page.fill('#trip-end', '2099-09-17');
+  await page.click('#setup-btn');
+  await page.waitForSelector('#outside-warning:not([hidden])');
+  check((await text(page)).includes('These dates are outside the time-of-year window the group chose. You can still save.'), 'board setup: outside-window warning');
+  apiLog.length = 0;
+  await page.click('#save-anyway');
+  await page.waitForFunction(() => document.getElementById('status').textContent.includes('Decisions are ready'), null, { timeout: 8000 });
+  const setup = apiLog.filter((c) => ['setup_decisions', 'researcher_why'].includes(c.name));
+  check(setup.length === 2 && setup[0].name === 'setup_decisions' && setup[1].name === 'researcher_why' && setup[0].body.types[0] === 'international_flight', 'board setup: setup_decisions then researcher_why (its failure is ignored)');
+
+  // ---- decision: prices, add option, compare run ----
+  await page.goto(`${base}/app.html#/trip/${PT2}/board`);
+  await page.waitForSelector('#cur-h');
+  check((await page.locator('button:has-text("Start")').count()) === 0, 'board: no Start while a decision is active');
+  await page.goto(`${base}/app.html#/trip/${PT2}/board/${ids.D9}`);
+  await page.waitForSelector('#add-option');
+  t = await text(page);
+  check(/€800 \(≈ US\$859\)/.test(t) && /Converted using the December 9, 2026 reference rate from Frankfurter\. Your bank or card may use a slightly different rate and add fees\./.test(t), 'decision: live-rate price "€800 (≈ US$859)" with the exact disclosure under it');
+  check((await page.locator('.price-block .disclosure').count()) === 1, 'decision: disclosure only under the converted price, not the USD one');
+  await page.click('#add-option');
+  await page.waitForSelector('#opt-title');
+  check((await page.locator('#opt-currency option[value="EUR"]').count()) === 1 && (await page.locator('#opt-currency option[value="OTHER"]').count()) === 1, 'add option: supported currencies plus "Other"');
+  await page.fill('#opt-title', 'Option three');
+  await page.fill('#opt-amount', '12.345');
+  await page.click('dialog button[type="submit"]');
+  check((await page.locator('#opt-error').innerText()).includes('Enter an amount above 0 with up to 2 decimals.'), 'add option: amount validation message');
+  await page.fill('#opt-amount', '650');
+  apiLog.length = 0;
+  await page.click('dialog button[type="submit"]');
+  await page.waitForSelector('dialog', { state: 'detached' });
+  const add = apiLog.find((c) => c.name === 'add_option');
+  check(add && add.body.priceAmount === 650 && add.body.priceCurrency === 'USD' && add.body.priceBasis === 'per_person' && add.body.decisionId === ids.D9, 'add option: request body');
+  check(await page.evaluate(() => document.activeElement && document.activeElement.id === 'add-option'), 'add option: focus returns to the opener');
+  apiLog.length = 0;
+  await page.click('#compare');
+  await page.waitForFunction(() => document.body.innerText.includes('Checking limits') || document.body.innerText.includes('Facilitator: building'), null, { timeout: 8000 }).catch(() => {});
+  await page.waitForFunction(() => !document.querySelector('#cmp-h') || document.getElementById('status').textContent.includes('score table is ready'), null, { timeout: 8000 });
+  const cmp = apiLog.filter((c) => ['compare_start', 'advocate_score', 'facilitator_table'].includes(c.name)).map((c) => c.name);
+  check(JSON.stringify(cmp) === JSON.stringify(['compare_start', 'advocate_score', 'advocate_score', 'facilitator_table']), `compare: compare_start, one advocate_score per scoring member, then facilitator_table (${cmp.join(' > ')})`);
+
+  // ---- 320 px: no horizontal page scroll; stacked score cards replace the wide table ----
+  await page.setViewportSize({ width: 320, height: 700 });
+  for (const path of [`/app.html#/trip/${PT}`, `/app.html#/trip/${PT}/preferences`, `/app.html#/trip/${PT2}/board/${ids.D9}`, `/app.html#/trip/${PT4}/agents`]) {
+    await page.goto(`${base}${path}`);
+    await page.waitForSelector('h1');
+    await page.waitForTimeout(400);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    check(over <= 0, `320px: no horizontal page scroll on ${path.replace(/[0-9a-f-]{36}/g, '{id}')} (overflow ${over}px)`);
+  }
+  await page.setViewportSize({ width: 1024, height: 800 });
 
   await page.goto(`${base}/app.html#/trip/00000000-0000-4000-8000-0000000000ff`);
   await page.waitForSelector('[role="alert"]');

@@ -100,6 +100,9 @@ begin
   raise exception 'FAIL [%]: statement should have failed', label;
 end $f$;
 
+-- Functions created after setup are not executable by default (see 01_schema.sql, section 4)
+grant execute on all functions in schema rls_test to public;
+
 -- ---------------------------------------------------------------------
 -- Fixture (all invented; created as the admin role, so RLS does not apply to it)
 --   users:  u1 owner/organizer, u2 member, u3 NOT a member, u4 removed member, u5 member without answers
@@ -316,6 +319,22 @@ select rls_test.expect_count('service: fx_rates', $q$select 1 from public.fx_rat
 select rls_test.expect_count('service: fx_currencies', $q$select 1 from public.fx_currencies where code = 'ZZZ'$q$, 1);
 select rls_test.expect_count('service: weather_cache', $q$select 1 from public.weather_cache where key = 'rls-test-key'$q$, 1);
 select rls_test.expect_count('service: demo_chat_usage', $q$select 1 from public.demo_chat_usage where bucket = 'rls-test-bucket'$q$, 1);
+
+reset role;
+do $$ begin perform set_config('request.jwt.claims', '', true); end $$;
+-- a function created later is NOT executable by anon or authenticated (default privileges, N1)
+create function public.rls_test_later_function() returns int language sql security definer set search_path = '' as $f$ select 1 $f$;
+reset role;
+do $$ begin perform set_config('request.jwt.claims', '{"role":"anon"}', true); end $$;
+set local role anon;
+select rls_test.expect_denied('anon cannot execute a function created after setup', $q$select public.rls_test_later_function()$q$);
+reset role;
+do $$ begin perform set_config('request.jwt.claims', '{"sub":"10000000-0000-4000-8000-000000000001","role":"authenticated"}', true); end $$;
+set local role authenticated;
+select rls_test.expect_denied('authenticated cannot execute a function created after setup', $q$select public.rls_test_later_function()$q$);
+reset role;
+do $$ begin perform set_config('request.jwt.claims', '', true); end $$;
+select rls_test.expect_count('anon and authenticated have no privilege on any sequence in public', $q$select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'S' and (has_sequence_privilege('anon', c.oid, 'USAGE') or has_sequence_privilege('anon', c.oid, 'SELECT') or has_sequence_privilege('anon', c.oid, 'UPDATE') or has_sequence_privilege('authenticated', c.oid, 'USAGE') or has_sequence_privilege('authenticated', c.oid, 'SELECT') or has_sequence_privilege('authenticated', c.oid, 'UPDATE'))$q$, 0);
 
 -- RLS is on for every table in public (a table with RLS off is a data leak)
 reset role;

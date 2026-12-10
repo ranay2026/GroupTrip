@@ -1,7 +1,7 @@
 // Shared view plumbing: loading skeleton, standard error card, repaint that keeps focus, auto refresh.
 import { el, clear } from '../lib/dom.js';
 import { formatTime } from '../lib/dates.js';
-import { announce, startAutoRefresh } from '../page.js';
+import { announce, startAutoRefresh, focusHeading } from '../page.js';
 
 export function skeleton(lines = 3) {
   const wrap = el('div', { class: 'card' }, el('span', { class: 'visually-hidden' }, 'Loading'));
@@ -70,6 +70,7 @@ export function mountView(root, { load, build, backHref = null, intervalMs = 300
     });
     if (first) {
       first = false;
+      focusHeading(root);
       if (onFirstPaint) onFirstPaint();
     }
   }

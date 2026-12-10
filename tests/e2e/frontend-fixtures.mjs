@@ -128,6 +128,19 @@ privateTables.options.push(
   { id: '00000000-0000-4000-8000-0000000003b1', decision_id: D9, trip_id: PT2, round: 1, label: 'A', added_by_member_id: '00000000-0000-4000-8000-0000000006a1', title: 'Option one', details: null, url: null, price_amount: 800, price_currency: 'EUR', price_basis: 'per_person', usd_amount: null, usd_source: null, rate_date: null, filtered: false, filter_reasons: [] },
   { id: '00000000-0000-4000-8000-0000000003b2', decision_id: D9, trip_id: PT2, round: 1, label: 'B', added_by_member_id: '00000000-0000-4000-8000-0000000006a2', title: 'Option two', details: null, url: null, price_amount: 700, price_currency: 'USD', price_basis: 'per_person', usd_amount: null, usd_source: null, rate_date: null, filtered: false, filter_reasons: [] },
 );
-// Trip PT: both members have answers (so advocates can run)
-privateTables.charter_answers.push({ ...answers[0], member_id: M(1), trip_id: PT });
+// Fourth private trip: both members have answers (so advocates can run). Same members as PT.
+export const PT4 = '00000000-0000-4000-8000-0000000005a4';
+privateTables.trips.push({ ...tables.trips[0], id: PT4, name: 'Advocate Test Trip', is_demo: false, charter_status: 'preferences', charter: null, commitment_deadline: null, start_date: null, end_date: null });
+privateTables.trip_members.push(
+  { id: M(1), trip_id: PT4, user_id: ME_USER, display_name: 'Test Traveler A', role: 'organizer', joined_at: '2026-11-01T10:00:00Z', removed_at: null },
+  { id: M(2), trip_id: PT4, user_id: '00000000-0000-4000-8000-0000000009a2', display_name: 'Test Traveler B', role: 'traveler', joined_at: '2026-11-02T10:00:00Z', removed_at: null },
+);
+privateTables.charter_answers.push({ ...answers[0], member_id: M(1), trip_id: PT4 }, { ...answers[1], member_id: M(2), trip_id: PT4 });
+ids.PT4 = PT4;
 ids.PT2 = PT2; ids.D9 = D9; ids.D8 = D8;
+
+// Third private trip: locked, no decisions yet (to exercise the setup form).
+export const PT3 = '00000000-0000-4000-8000-0000000005a3';
+privateTables.trips.push({ ...tables.trips[0], id: PT3, name: 'Setup Test Trip', is_demo: false, charter_status: 'locked', start_date: null, end_date: null });
+privateTables.trip_members.push({ id: '00000000-0000-4000-8000-0000000007a1', trip_id: PT3, user_id: ME_USER, display_name: 'Test Traveler A', role: 'organizer', joined_at: '2026-11-01T10:00:00Z', removed_at: null });
+ids.PT3 = PT3;

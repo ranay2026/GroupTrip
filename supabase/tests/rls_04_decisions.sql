@@ -100,6 +100,9 @@ begin
   raise exception 'FAIL [%]: statement should have failed', label;
 end $f$;
 
+-- Functions created after setup are not executable by default (see 01_schema.sql, section 4)
+grant execute on all functions in schema rls_test to public;
+
 -- ---------------------------------------------------------------------
 -- Fixture (all invented; created as the admin role, so RLS does not apply to it)
 --   users:  u1 owner/organizer, u2 member, u3 NOT a member, u4 removed member, u5 member without answers
@@ -324,11 +327,26 @@ select rls_test.expect_error('log: the service role cannot update either', $q$up
 select rls_test.expect_error('log: the service role cannot delete either', $q$delete from public.decision_log$q$, array['42501']);
 select rls_test.expect_affected('log: the service role CAN append', $q$insert into public.decision_log (trip_id, kind, entry) values ('20000000-0000-4000-8000-000000000001','round_vetoed','{"round":1}')$q$, 1);
 
+-- the log cannot be bypassed by deleting a decision (N2)
+insert into public.decision_log (trip_id, decision_id, kind, entry) values ('20000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', 'decision_approved', '{}');
+select rls_test.expect_error('deleting a decision that has log rows is refused', $q$delete from public.decisions where id = '50000000-0000-4000-8000-000000000001'$q$, array['23503']);
+select rls_test.expect_count('...and its log row is still there', $q$select 1 from public.decision_log where decision_id = '50000000-0000-4000-8000-000000000001'$q$, 1);
+reset role;
+do $$ begin perform set_config('request.jwt.claims', '{"role":"service_role"}', true); end $$;
+set local role service_role;
+select rls_test.expect_error('the service role cannot delete a decision with log rows either', $q$delete from public.decisions where id = '50000000-0000-4000-8000-000000000001'$q$, array['23503']);
+select rls_test.expect_denied('the service role has no TRUNCATE privilege', $q$truncate public.agent_calls$q$);
+reset role;
+do $$ begin perform set_config('request.jwt.claims', '', true); end $$;
 -- deleting a whole trip still works (log rows go with it); the demo trip stays untouched
 reset role;
 do $$ begin perform set_config('request.jwt.claims', '', true); end $$;
 insert into public.trips (id, name) values ('20000000-0000-4000-8000-0000000000e1', 'Disposable trip');
 insert into public.decision_log (trip_id, kind, entry) values ('20000000-0000-4000-8000-0000000000e1', 'charter_locked', '{}');
+insert into public.trips (id, name) values ('20000000-0000-4000-8000-0000000000e2', 'Disposable trip with a decision');
+insert into public.decisions (id, trip_id, type, title, priority, decide_by) values ('50000000-0000-4000-8000-0000000000e2', '20000000-0000-4000-8000-0000000000e2', 'hotel', 'Hotel', 1, '2099-01-01');
+insert into public.decision_log (trip_id, decision_id, kind, entry) values ('20000000-0000-4000-8000-0000000000e2', '50000000-0000-4000-8000-0000000000e2', 'decision_approved', '{}');
+select rls_test.expect_affected('deleting a trip that has decisions and decision log rows still works', $q$delete from public.trips where id = '20000000-0000-4000-8000-0000000000e2'$q$, 1);
 select rls_test.expect_affected('deleting a trip cascades through the append-only log', $q$delete from public.trips where id = '20000000-0000-4000-8000-0000000000e1'$q$, 1);
 select rls_test.expect_count('...and its log rows are gone', $q$select 1 from public.decision_log where trip_id = '20000000-0000-4000-8000-0000000000e1'$q$, 0);
 

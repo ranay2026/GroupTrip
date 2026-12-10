@@ -100,6 +100,9 @@ begin
   raise exception 'FAIL [%]: statement should have failed', label;
 end $f$;
 
+-- Functions created after setup are not executable by default (see 01_schema.sql, section 4)
+grant execute on all functions in schema rls_test to public;
+
 -- ---------------------------------------------------------------------
 -- Fixture (all invented; created as the admin role, so RLS does not apply to it)
 --   users:  u1 owner/organizer, u2 member, u3 NOT a member, u4 removed member, u5 member without answers
