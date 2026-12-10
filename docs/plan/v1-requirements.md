@@ -129,7 +129,7 @@ Out of scope: dietary and mobility structured fields (non-negotiables free text 
 As a traveler, I want to tell the agents my true maximum without my friends seeing it so that nobody feels judged and no option overshoots me.
 Priority: M2 · Size: M · Brief refs: 10, 12
 Acceptance criteria:
-- AC-CH-7: Given I am editing my preferences, When I enter a budget ceiling (USD, per person, whole trip), Then it saves and the form says "Only you and the agents see this".
+- AC-CH-7: Given I am editing my preferences, When I enter a budget ceiling (USD, per person, whole trip), Then it saves and the form says "Only you and the trip agents can see this."
 - AC-CH-8 (negative): Given another traveler (or the organizer) opens any page, API response, export or the browser's network tab for the trip, When data loads, Then no ceiling value for anyone but themselves is present.
 - AC-CH-9 (negative): Given I am logged in as someone else in the trip, When I query the ceiling table for another member's row directly, Then I get no row (RLS).
 - AC-CH-10: Given advocates and the facilitator run, When their saved outputs are shown to the group, Then they contain no ceiling number and nothing that reveals it exactly (for example "at least one traveler's budget" is allowed, "Sam's limit of 2,400" is not).
@@ -316,7 +316,7 @@ Out of scope: forecasts, hourly detail, climate charts, multi-city comparison in
 As a traveler, I want prices in USD next to the original currency so that I can compare options fairly.
 Priority: M3 · Size: M · Brief refs: 9
 Acceptance criteria:
-- AC-FX-1: Given an option has a price in a supported non-USD currency, When it displays, Then I see both the original amount and the USD amount (for example "EUR 800 / USD 870").
+- AC-FX-1: Given an option has a price in a supported non-USD currency, When it displays, Then I see both the original amount and the USD amount in the format "€800 (≈ US$870)", followed by the exact disclosure sentence.
 - AC-FX-2: Given a converted price appears anywhere (options, score table, decision log, demo), When displayed, Then the exact sentence "Converted using the [date] reference rate from Frankfurter. Your bank or card may use a slightly different rate and add fees." appears next to it, with [date] replaced by the rate's date.
 - AC-FX-3 (negative): Given the price is already in USD, When displayed, Then no conversion disclosure is shown (nothing was converted).
 - AC-FX-4: Given an option currency is unsupported by Frankfurter, When displayed, Then the original price shows with "USD conversion unavailable for this currency" and the option is not filtered by price automatically.
@@ -563,3 +563,7 @@ Out of scope: WAF, bot detection, penetration tests by third parties.
 3. Group size: max 10 travelers per trip. Accepted.
 4. Late joiners: blocked after the charter locks in v1. Accepted (moved to v2).
 5. Decide-by default: **changed.** No automatic approval. After the decide-by date the organizer must decide (AC-DB-39 updated), which keeps "humans approve or veto" from the brief.
+6. Wording aligned with UX: AC-CH-7 privacy text is "Only you and the trip agents can see this." AC-FX-1 format is "€800 (≈ US$870)".
+7. Budget bands for v1 (shared with the group; USD per person, whole trip): Budget = under $1,000 · Mid-range = $1,000–2,500 · Comfortable = $2,500–5,000 · Splurge = over $5,000.
+8. GitHub repo link (footer and Resources): https://github.com/ranay2026/GroupTrip
+9. Demo chat responses return the remaining replies for the visitor today (UX shows "{n} of 5 free demo replies left today").
