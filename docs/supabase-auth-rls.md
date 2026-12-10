@@ -2,7 +2,7 @@
 
 Supabase holds all real trip data and handles login. The public repo contains only schema, policies, and fake demo data.
 
-> **Verification note:** this session couldn't reach supabase.com directly (network policy). Details come from web search results of the official docs plus prior knowledge. Items marked ⚠️ should be checked against the live docs.
+> **Verification note (T4, 2026-12-10):** supabase.com can't be reached from the build container, so the one ⚠️ item (built-in email limits) was checked through web search results of the official docs and is now ✅ (corrected). Other statements come from earlier web research of the official docs. Full table: [plan/v1-verification.md](plan/v1-verification.md).
 
 ## 1. Keys: which goes where
 
@@ -28,7 +28,7 @@ const { error } = await supabase.auth.signInWithOtp({
 - With `shouldCreateUser` left at its default, an unknown email is **signed up automatically**. Set it to `false` if trips should be invite-only.
 - **Rate limit:** one magic-link request per email every **60 seconds**. Links **expire after 1 hour** by default (official docs; ignore blog posts that claim 24h).
 - **Redirect allow-list:** Dashboard → Authentication → URL Configuration. Set **Site URL** (the fallback) and add every **Redirect URL** (production, Netlify deploy previews such as `https://*--<site>.netlify.app/**`, and `http://localhost:8888/**` for `netlify dev`). A URL that's not on the list falls back to the Site URL or fails.
-- **Email sending:** the built-in email service is heavily rate-limited (a few emails per hour) ⚠️ and meant for testing. Configure custom SMTP (for example Resend or Postmark) before a demo with many users.
+- **Email sending:** ✅ (corrected) the built-in email provider is for testing only: it sends **only to addresses that are members of the Supabase project's team**, and is capped at **2 emails per hour** per project ([Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits), [Custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp), [changelog](https://github.com/orgs/supabase/discussions/29370)). So **magic links to any real traveler need custom SMTP**. With custom SMTP the default email limit is 30/hour, adjustable under Authentication → Rate Limits. Choosing an SMTP provider is a new external service, so it needs an ADR the user approves (see [plan/v1-verification.md](plan/v1-verification.md)). Note also: new free-tier projects on the default provider can't edit auth email templates ([changelog, 2026-06](https://supabase.com/changelog/46599-changes-to-email-template-customisation-on-free-tier)), which affects the 6-digit-code option below.
 - The client library handles the session automatically when the user lands on the redirect URL (`detectSessionInUrl`). Listen with `supabase.auth.onAuthStateChange`.
 - Magic link and email OTP share one implementation. Edit the email template to send a 6-digit code instead. Codes help when email scanners "click" links first.
 

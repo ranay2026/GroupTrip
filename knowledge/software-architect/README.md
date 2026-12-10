@@ -14,7 +14,7 @@ Keep GroupTrip simple, secure and buildable by the team: plain HTML/JS, Netlify 
 ## Key facts
 - Stack is fixed by the brief: plain HTML/JS, Netlify Functions, Supabase.
 - Trust boundary: the browser holds the publishable key and the user's JWT. Functions hold ANTHROPIC_API_KEY and the Supabase secret key.
-- Netlify synchronous functions have short timeouts. Use one agent turn per request, or background functions plus Supabase Realtime.
+- Netlify synchronous functions time out at 60 s (not configurable); background payloads max 256 KB. Use one agent turn per request, or background functions plus Supabase Realtime.
 - Private budget: separate owner-only table, read by functions with the secret key after a membership check.
 
 ## Conventions
@@ -30,3 +30,4 @@ Keep GroupTrip simple, secure and buildable by the team: plain HTML/JS, Netlify 
 ## Notes log
 Add dated bullets when you learn something durable. No secrets and no personal details.
 - 2026-12-10: knowledge folder created.
+- 2026-12-10: T4 verification. Supabase built-in email sends only to project team members, 2/hour, so real magic-link users need custom SMTP (needs ADR). Open-Meteo weights calls (>7 days or >10 vars), so fetch history per year. Frankfurter: use only base/symbols, convert in code, trust the response `date`. Table in docs/plan/v1-verification.md.

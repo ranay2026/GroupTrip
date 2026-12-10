@@ -12,7 +12,7 @@ GET https://geocoding-api.open-meteo.com/v1/search?name=Lisbon&count=5&language=
 
 | Param | Notes |
 |---|---|
-| `name` | Required. Place name or postal code. ✅ 2 characters match only exact names; 3 or more use fuzzy/prefix matching ([geocoding docs](https://open-meteo.com/en/docs/geocoding-api)). ⚠️ unverified: empty or 1-character input returns no results. **Fallback:** the UI and the function require at least 2 characters (send nothing shorter) and treat a missing `results` key as "no match". |
+| `name` | Required. Place name or postal code. ✅ 2 characters match only exact names; 3 or more use normalized prefix matching ([geocoding docs](https://open-meteo.com/en/docs/geocoding-api)). ⚠️ unverified: empty or 1-character input returns no results. **Fallback:** the UI and the function require at least 2 characters (send nothing shorter) and treat a missing `results` key as "no match". |
 | `count` | Number of results, default 10. ⚠️ unverified: max 100 (only third-party wrappers say so). **Fallback:** always send `count=5`; never rely on more than 10. |
 | `language` | Language of the result names (default `en`). |
 | `format` | `json` (default) or `protobuf`. |
@@ -61,7 +61,7 @@ Goal: for a window like **June 10–20**, describe the typical conditions over t
 | Extremes | 10th percentile of lows, 90th percentile of highs | "Cool nights can dip to 14 °C. Hot days reach 33 °C." |
 | Rain chance | share of days with `precipitation_sum ≥ 1 mm` (0.04 in) | "Rain on about 2 of every 10 days" |
 | Rain amount | median `precipitation_sum` on wet days | "Usually light showers (~3 mm)" |
-| Cloud cover | mean of `cloud_cover_mean`. Bucket: <30% mostly sunny, 30–60% partly cloudy, 60–80% mostly cloudy, >80% overcast | "Mostly sunny (avg 28% cloud)" |
+| Cloud cover | mean of `cloud_cover_mean` (or of the per-day hourly `cloud_cover` average, see §2). Bucket: <30% mostly sunny, 30–60% partly cloudy, 60–80% mostly cloudy, >80% overcast | "Mostly sunny (avg 28% cloud)" |
 | Sunshine | median `sunshine_duration` / 3600 | "~10 h of sun per day" |
 | Year-to-year spread | per-year mean high. Report the warmest and coolest year | "Warmest recent year: 2022" (shows variability) |
 
@@ -89,5 +89,4 @@ Goal: for a window like **June 10–20**, describe the typical conditions over t
 - Geocoding API docs: https://open-meteo.com/en/docs/geocoding-api
 - Open-Meteo OpenAPI spec (historical): https://github.com/open-meteo/open-meteo/blob/main/openapi_historical_weather_api.yml
 - Climate API docs (variable definitions such as `precipitation_sum`, `cloud_cover_mean`): https://open-meteo.com/en/docs/climate-api
-- Terms / pricing: https://open-meteo.com/en/terms, https://open-meteo.com/en/pricing
 - R `openmeteo` package reference (variable notes): https://search.r-project.org/CRAN/refmans/openmeteo/html/weather_history.html

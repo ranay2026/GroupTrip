@@ -34,7 +34,7 @@ Goal: a small, reliable v1 of the app in `docs/product-brief.md`. Anything that 
 | T13 | README deploy guide for non-developers, build-log Entry 3, docs index | technical-writer | T12 | everything | `README.md`, `docs/build-log.md`, `docs/README.md` | Guide covers creating the Supabase project, running the SQL files in order, auth URL settings and the SMTP note, connecting Netlify to GitHub, and the env var names. Entry 3 quotes the prompt verbatim and reports real test results and unverified items. |
 
 ## Risks / unknowns
-- Netlify sync function timeout (⚠️) → one Claude call per request. Whole panel runs as client-driven calls.
+- Netlify sync function timeout (60 s, verified) → one Claude call per request. Whole panel runs as client-driven calls.
 - Unverified upstream details (Open-Meteo variable names, Frankfurter weekend behaviour) → tolerant code plus mocked tests.
 - No live Claude, Supabase, Open-Meteo or Frankfurter calls are possible in this container. The first real end-to-end check happens after the user deploys.
 - Supabase's built-in email is heavily rate-limited. Real use needs custom SMTP (user action).

@@ -2,7 +2,7 @@
 
 Every Claude API call goes through a Netlify Function. The browser never sees `ANTHROPIC_API_KEY`.
 
-> **Verification note:** this session couldn't reach docs.netlify.com directly (network policy). Details come from web search results of the official docs plus prior knowledge. Items marked ⚠️ should be checked against the live docs.
+> **Verification note (T4, 2026-12-10):** docs.netlify.com can't be reached from the build container, so the ⚠️ items were checked through web search results of the official docs and are now ✅ (verified or corrected). Full table: [plan/v1-verification.md](plan/v1-verification.md).
 
 ## 1. Where the key lives
 
@@ -46,17 +46,17 @@ export const config = { path: '/api/agent' };
 
 - A default export receives a web-standard `Request` and a Netlify `context`, and returns a `Response`.
 - `export const config = { path }` serves the function at a custom URL. It's then **only** available there, not at `/.netlify/functions/agent`.
-- Read env vars with `process.env.X`, the documented approach for Functions. `Netlify.env.get('X')` is also exposed in the modern runtime ⚠️, but there are forum reports of it failing in Functions, so prefer `process.env`.
+- Read env vars with `process.env.X`, the documented approach in the [Functions env var guide](https://docs.netlify.com/build/functions/environment-variables). ✅ `Netlify.env.get('X')` is also documented in the [Functions API reference](https://docs.netlify.com/build/functions/api), but only for Functions 2.0 (default-export) handlers; in Lambda-compatibility functions the `Netlify` global is undefined ([forum](https://answers.netlify.com/t/netlify-global-in-functions-v2/104887)). **Decision:** use `process.env` everywhere (works in both modes and in `node --test`).
 - Dependencies (`@anthropic-ai/sdk`, `@supabase/supabase-js`) go in the root `package.json`. Netlify bundles them with esbuild.
 
 ## 3. Limits that shape the design
 
 | Limit | Value | Implication |
 |---|---|---|
-| Synchronous function timeout | Short: historically 10 s default, configurable up to 26 s. Newer docs cite up to 60 s ⚠️ | A multi-agent round (several advocates + facilitator) can exceed this. Make **one Claude call per request**, or use streaming, or a background function. |
+| Synchronous function timeout | ✅ (corrected) **60 s, not configurable** ([optional configuration](https://docs.netlify.com/build/functions/optional-configuration/)). The old 10 s default / 26 s max no longer applies. | A multi-agent round (several advocates + facilitator) can exceed this. Make **one Claude call per request**, or use streaming, or a background function. |
 | Background functions (`-background` suffix) | Up to 15 minutes, returns 202 right away | Good for "run all advocates" jobs. Write results to Supabase and have the UI poll or subscribe via Realtime. |
 | Scheduled functions | Cron via `config.schedule` | The daily Frankfurter rate refresh. |
-| Request/response payload | ~6 MB ⚠️ | Not an issue for text. |
+| Request/response payload | ✅ **6 MB** buffered for synchronous functions (binary is Base64-encoded, so ~4.5 MB effective); **256 KB** for background functions ([optional configuration](https://docs.netlify.com/build/functions/optional-configuration/)) | Not an issue for text. Background-function inputs must stay small: pass IDs, not documents. |
 
 **Recommended pattern:** the front end calls `/api/agent` once per agent turn, such as one advocate or the facilitator. Results are saved to Supabase as they arrive, so the UI shows progress and no single call hits the timeout. If latency is a problem, lower `effort` first. A smaller model for advocates is an option only with the user's approval (record it in an ADR).
 
@@ -71,6 +71,8 @@ export const config = { path: '/api/agent' };
 - [ ] CORS: same-origin only. Functions and the site share a domain, so no CORS headers are needed.
 
 ## Sources
+
+- Netlify Functions optional configuration (timeouts, payload limits): https://docs.netlify.com/build/functions/optional-configuration/
 
 - Netlify Functions, get started: https://docs.netlify.com/build/functions/get-started/
 - Netlify Functions, environment variables: https://docs.netlify.com/build/functions/environment-variables
