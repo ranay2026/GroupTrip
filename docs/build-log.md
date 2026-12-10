@@ -141,3 +141,70 @@ Decisions the main session made along the way are recorded in `docs/plan/v1-requ
 - **The guide's dashboard menu names** (Netlify, Supabase, Anthropic) are written from documentation, not checked in the live dashboards.
 - **Personal data note:** one commit author field in the repo's history (the first commit, made through GitHub) shows a personal email address. No file contains it. Turning on GitHub's email privacy setting prevents this in future commits.
 - Remaining non-blocking items are in `docs/plan/v2-list.md`.
+
+---
+
+## Entry 4: Trip panel, the in-app agents as trip-* subagents (2026-12-10)
+
+### Prompt
+
+> First pull the latest from main. The builder team is done; do not rename or change the existing builder agents. Now build the trip panel, the agents that live inside the product, as real project subagents using the spec in .claude/skills/in-app-agents/SKILL.md and docs/product-brief.md.
+>
+> Create these in .claude/agents/, file names starting with trip-:
+> - trip-facilitator: the panel's orchestrator. Runs charter and decision rounds, combines the other agents' work, shows the score table and who compromises, never decides for the group.
+> - trip-advocate: one template instantiated per traveler from that traveler's profile; argues for that traveler's interests and knows their private budget ceiling. Keep the v1 security rule: the advocate uses the exact ceiling only in a private chat with its own traveler; in anything the group sees (charter arguments, option scores) it works only from "fits / doesn't fit" budget facts and never states or hints at the number.
+> - trip-researcher: booking windows, decide-by dates, priority order.
+> - trip-budget-keeper: Frankfurter conversions, private budget checks, the disclosure text.
+> - trip-logistics: transfers, travel times between stops, check-in/out timing, too many hotel changes.
+> - trip-weather-scout: Open-Meteo historical usual weather, always labelled typical, not a forecast.
+> - trip-devils-advocate: stress-tests big decisions and the facilitator's recommendation.
+>
+> For each trip agent: a first name, a voice and a working style that suit a friendly travel app; a knowledge folder at knowledge/<agent-name>/ with a README, read before answering; and a model chosen to keep costs low on my API key (haiku for budget keeper and weather scout, sonnet for the rest including the facilitator; no opus inside the app). Update the claude-api skill so in-app calls use each trip agent's model instead of defaulting to opus, and log that change as an ADR.
+>
+> Update the v1 code to match the new models: the per-task model settings in netlify/lib/agents/tasks.mjs (and anywhere else the model is chosen, e.g. netlify/lib/claude.mjs), the model names shown on the Agents page and in the demo (including the saved demo results in supabase/setup/03_demo_seed.sql if they show a model), and docs/plan/v1-contracts.md. Then rerun npm test and the front-end smoke test and make sure everything passes.
+>
+> Keep the live app's agent prompts in sync with the trip-* agent files: update prompts/*.mjs (and the agent info shown on the Agents page) so the in-app agents use the same names, voices and rules as the trip-* files. Add logistics and devil's advocate to the app only if it can be done small and reliably (new prompt + JSON schema + tests); otherwise add them to docs/plan/v2-list.md and say so.
+>
+> Update in-app-agents/SKILL.md to point to the trip-* agent files and add the logistics and devil's advocate roles with their JSON outputs. Add the trip panel to CLAUDE.md, docs/agent-brains.md and docs/expert-roster.md as a separate section, and add example prompts for talking to the panel to docs/how-to-talk-to-your-experts.md (create it if missing). Note in CLAUDE.md that to have the facilitator run the whole panel, the session should be started with `claude --agent trip-facilitator`.
+>
+> Create knowledge/sample-travelers/ with traveler-a.md and traveler-b.md as TODO templates: name, home airport, budget ceiling, dealbreakers, must-dos, energy level, food needs, lodging preferences. I will fill them in. Add a warning at the top of each that the repo is public, so only invented or non-identifying details should go in them; real budgets and personal details belong in the app (Supabase), not in these files.
+>
+> Log this step in docs/build-log.md and push everything to main.
+
+### How the work ran
+
+Main was already up to date. The main session wrote a shared spec (`docs/plan/trip-panel-spec.md`: names, voices, models, code interfaces) so five specialists could work in parallel on separate files. Then QA and security reviewed, and small fixes followed.
+
+| Agent | Did |
+|---|---|
+| team-builder | 7 `trip-*` subagents, `knowledge/trip-*/` READMEs, `knowledge/sample-travelers/`, panel sections in CLAUDE.md, agent-brains, expert-roster, `docs/how-to-talk-to-your-experts.md` |
+| ai-agent-engineer | Prompts synced with the personas; per-task model in `tasks.mjs`; Otto and Quinn added (prompts, context builders, tests, evals); `in-app-agents` skill; `docs/agents/*` |
+| backend-developer | `AGENT_MODELS` / `modelFor` / `AGENT_NAMES` in `constants.js`; `claude.mjs` requires a listed model (no Opus); handlers save the model used; panel order; `/api/config` returns `models`; Otto/Quinn/Maya contexts by label, no ids |
+| frontend-developer | Agents page names and per-agent models, panel order, Resources model list, tests |
+| software-architect | ADR 0002, `claude-api` skill, v1-contracts §15.2 |
+| qa-tester | `tests/functions/trip-panel.test.mjs` (contexts, panel order, models, demo caps) |
+| security-reviewer | Review: app code approved. One blocking item in Penny's subagent file plus 5 smaller items, all fixed except N5 (moved to v2) |
+
+### The panel
+
+| Agent | Persona | Model |
+|---|---|---|
+| trip-facilitator | Maya | Sonnet 5.5 |
+| trip-advocate (per traveler) | Remy | Sonnet 5.5 |
+| trip-researcher | Nell | Sonnet 5.5 |
+| trip-budget-keeper | Penny | Haiku 5.5 |
+| trip-logistics | Otto | Sonnet 5.5 |
+| trip-weather-scout | Skye | Haiku 5.5 |
+| trip-devils-advocate | Quinn | Sonnet 5.5 |
+
+### Results
+- `npm test`: **328 pass, 0 fail.** Front-end smoke test: **all checks pass.** `scripts/secret-scan.sh`: **clean.**
+- No code path can call Opus for an in-app agent: `claude.mjs` rejects any model not in `AGENT_MODELS`, and tests enforce this.
+- **Logistics and Devil's Advocate are in the app** in a small form: chat on the Agents page and replies in "whole panel" mode, with their own prompts, the chat JSON schema and tests. Their structured reviews (`logistics_review`, `devils_review`) are specified in the skill and listed for v2.
+- **Demo seed unchanged:** saved demo results store `model = 'seed'`, and the UI doesn't display that column.
+
+### Decisions made during the step
+- **Penny never gets budget data.** If asked "does this fit my budget?", she points the traveler to their own Remy (the stricter rule, same in the app and the subagent file).
+- **Maya's tools** are limited to the six other `trip-*` agents (`Agent(...)` syntax, effective when run with `claude --agent trip-facilitator`).
+- **Sample traveler files** are tracked templates with a public-repo warning. A git-ignored `knowledge/sample-travelers/private/` folder is there for copies you don't want committed.
+- **Not run live:** the new models haven't been tried against the real API here. The live evals (`tests/evals/run-evals.mjs`) are the check after deploy (ADR 0002).

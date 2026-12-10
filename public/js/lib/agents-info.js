@@ -38,7 +38,7 @@ const GROUP_AGENTS = [
   {
     key: 'budget_keeper',
     name: 'Penny, the Budget Keeper',
-    role: 'Converts prices to US dollars and shows both. Tells the group only what fits and what does not.',
+    role: 'Converts prices to US dollars and shows both, with the rate date. Never discusses anyone\'s budget.',
     sees: 'Prices and the daily reference rate.',
   },
 ];

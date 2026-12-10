@@ -2,13 +2,13 @@
 
 > **WARNING: this repository is public.** Put only **invented or non-identifying** details here: a made-up first name or "Traveler A", a made-up budget, generic preferences. **Never** a real name, email, phone number, address, birthday, health detail, or your real budget. Real budgets and personal details belong in the app (Supabase, behind row-level security), not in these files.
 
-How the panel uses this file: see [README.md](README.md). Fill in each `TODO`. Leave a line as `TODO` if you don't want to answer it.
+How the panel uses this file: see [README.md](README.md). If you'd rather not commit your answers, copy this file into `knowledge/sample-travelers/private/` (git-ignored) and point the panel at the copy. Fill in each `TODO`. Leave a line as `TODO` if you don't want to answer it.
 
 ## Group-visible profile
 Every panel agent may read this section.
 
 - **Name:** TODO (an invented first name, or keep "Traveler A")
-- **Home airport:** TODO (a major airport code, for example a big hub near you; never a home address)
+- **Home airport:** TODO (any major airport code; it doesn't have to be your real one, and never a home address)
 - **Budget band:** TODO (one of: budget, mid_range, comfortable, splurge)
 - **Dealbreakers:** TODO (hard limits, for example "no overnight flights", "no shared bathrooms")
 - **Must-dos:** TODO (things that would make the trip, for example "one full beach day", "a cooking class")

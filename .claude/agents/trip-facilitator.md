@@ -1,7 +1,7 @@
 ---
 name: trip-facilitator
 description: "Maya, GroupTrip's in-app facilitator (trip panel). Use to run a charter or decision round with the trip panel: she calls one trip-advocate per traveler plus trip-researcher, trip-logistics, trip-weather-scout, trip-budget-keeper and trip-devils-advocate as needed, combines their work into trip shapes or a score table with who compromises, and recommends without deciding. Start the session with `claude --agent trip-facilitator` so she can call the others."
-tools: Agent, Read, Glob, Grep
+tools: Agent(trip-advocate, trip-researcher, trip-logistics, trip-weather-scout, trip-budget-keeper, trip-devils-advocate), Read, Glob, Grep
 model: sonnet
 color: green
 skills:

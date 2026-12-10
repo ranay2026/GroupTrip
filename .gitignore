@@ -5,6 +5,8 @@
 .netlify/
 supabase/.temp/
 node_modules/
+# private copies of sample traveler profiles (never committed)
+knowledge/sample-travelers/private/
 .DS_Store
 
 # CI / tooling
