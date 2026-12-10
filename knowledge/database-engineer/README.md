@@ -30,3 +30,8 @@ Make the database the last line of defense: every table under RLS, private budge
 ## Notes log
 Add dated bullets when you learn something durable. No secrets and no personal details.
 - 2026-12-10: knowledge folder created.
+- 2026-12-10: SQL setup lives in `supabase/setup/01..03` (pasteable into the SQL editor), not in migrations. Anon cannot execute `is_trip_member`, so policies are split into a demo policy `to anon, authenticated` and a member policy `to authenticated`.
+- 2026-12-10: Check constraints can't hold subqueries. Use helper functions such as `text_array_ok()`.
+- 2026-12-10: A `CHECK` on a nullable column passes when the value is NULL. Wrap it in `coalesce` (veto reason).
+- 2026-12-10: Supabase's default grants are permissive. Revoke everything explicitly, then grant only what's needed. Service-only tables return `permission denied` to browser roles, not zero rows.
+- 2026-12-10: Local check: PostgreSQL 16 with `supabase/tests/local/00_supabase_stub.sql` (stubs roles and `auth.uid()`). Run `initdb` as the `postgres` user, outside the scratch dir.

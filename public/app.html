@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GroupTrip</title>
+  <meta name="description" content="Your trips on GroupTrip.">
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="site-header" id="site-header">
+    <div class="header-inner">
+      <a class="logo" href="index.html">GroupTrip</a>
+      <button type="button" class="btn secondary menu-btn" id="menu-btn" aria-expanded="false" aria-controls="site-nav">Menu</button>
+      <nav class="site-nav" id="site-nav" aria-label="Main">
+        <a href="demo.html">See the demo</a>
+        <a href="resources.html">Resources</a>
+        <a href="index.html">Sign in</a>
+      </nav>
+    </div>
+  </header>
+  <div id="demo-banner-slot"></div>
+  <div id="trip-nav-slot"></div>
+  <main id="main" class="wide" tabindex="-1">
+    <div id="view-root" aria-busy="true">
+      <p class="muted" role="status">Loading</p>
+    </div>
+    <noscript><p class="banner warning">GroupTrip needs JavaScript to run.</p></noscript>
+  </main>
+  <div id="status" class="visually-hidden" role="status" aria-live="polite"></div>
+  <div id="toast-region" class="toast-region"></div>
+  <footer class="site-footer">
+    <ul>
+      <li><a href="resources.html">Resources</a></li>
+      <li><a href="demo.html">Demo</a></li>
+      <li><a href="https://github.com/ranay2026/GroupTrip" id="footer-github">GitHub (source code)</a></li>
+    </ul>
+    <p>GroupTrip helps friends agree on a trip. Agents advise. People decide.</p>
+  </footer>
+  <script src="vendor/supabase.js"></script>
+  <script type="module" src="js/app-main.js"></script>
+</body>
+</html>

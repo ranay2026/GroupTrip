@@ -1,0 +1,49 @@
+// Small helpers shared by the /api/trip action modules.
+import { ApiError, invalidInput, wrongState } from '../http.mjs';
+import { validIsoDate, validUuid } from '../../../public/js/lib/validate.js';
+
+export const isoNow = (ctx) => new Date(ctx.now).toISOString();
+
+export function uuidField(body, field) {
+  const v = validUuid(body[field]);
+  if (!v.ok) throw invalidInput(field, 'That id is not valid.');
+  return v.value;
+}
+
+export function dateField(body, field, { optional = false } = {}) {
+  const raw = body[field];
+  if (optional && (raw === undefined || raw === null || raw === '')) return null;
+  const v = validIsoDate(raw);
+  if (!v.ok) throw invalidInput(field, 'Use a date like 2027-06-30.');
+  return v.value;
+}
+
+export function enumField(body, field, allowed) {
+  if (!allowed.includes(body[field])) throw invalidInput(field, 'That choice is not valid.');
+  return body[field];
+}
+
+export const demoGuard = (trip) => {
+  if (trip.is_demo) throw new ApiError(403, 'demo_read_only', 'The demo is read-only.');
+};
+
+export { wrongState };
+
+/** 8 characters from the invite alphabet, crypto random with rejection sampling (no modulo bias). */
+export const INVITE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export function newInviteCode(randomBytes) {
+  let out = '';
+  const limit = 256 - (256 % INVITE_ALPHABET.length);
+  while (out.length < 8) {
+    for (const b of randomBytes(16)) {
+      if (b < limit && out.length < 8) out += INVITE_ALPHABET[b % INVITE_ALPHABET.length];
+    }
+  }
+  return out;
+}
+
+export function normalizeCode(raw) {
+  if (typeof raw !== 'string') return null;
+  const c = raw.toUpperCase().replace(/[\s-]/g, '');
+  return new RegExp(`^[${INVITE_ALPHABET}]{8}$`).test(c) ? c : null;
+}

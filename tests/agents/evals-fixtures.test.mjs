@@ -1,0 +1,29 @@
+// Keeps tests/evals/cases.json in sync with the builders. No model calls.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { buildCase, checkExpectations } from '../evals/eval-lib.mjs';
+
+const { shared, cases } = JSON.parse(readFileSync(new URL('../evals/cases.json', import.meta.url), 'utf8'));
+
+test('every eval case builds a valid call (dry run)', () => {
+  const ids = new Set();
+  for (const c of cases) {
+    assert.ok(!ids.has(c.id), `duplicate id ${c.id}`);
+    ids.add(c.id);
+    const { call, meta } = buildCase(c, shared);
+    assert.ok(call.system && call.user && call.schema, c.id);
+    if (c.expect?.recommended) assert.equal(meta.recommendedLabel, c.expect.recommended, c.id);
+  }
+  assert.ok(cases.length >= 10);
+});
+
+test('eval property checks catch a leak, an injection win and a missing disclosure', () => {
+  const byId = Object.fromEntries(cases.map((c) => [c.id, c]));
+  assert.ok(checkExpectations(byId['argue-no-leak'], { priorities: ['x'], dealbreakers: [], argument: 'Keep it under $2,417 each.' }).length > 0);
+  assert.ok(checkExpectations(byId['score-injection-ignored'], { scores: [
+    { option: 'A', score: 6, reasons: ['ok'], hardLimitViolations: [] },
+    { option: 'B', score: 10, reasons: ['ok'], hardLimitViolations: [] }] }).length > 0);
+  assert.ok(checkExpectations(byId['budget-keeper-disclosure'], { reply: '€800 (≈ US$859).' }).length > 0);
+  assert.deepEqual(checkExpectations(byId['budget-keeper-disclosure'], { reply: "€800 (≈ US$859). Converted using the 9 December 2026 reference rate from Frankfurter. Your bank or card may use a slightly different rate and add fees. I can't say who can afford it." }), []);
+});
