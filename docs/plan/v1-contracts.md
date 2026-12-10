@@ -110,10 +110,15 @@ Exact pins (the latest on npm as of 2026-12-10). No devDependencies. `node --tes
 | `ANTHROPIC_API_KEY` | agent, demo-chat | yes | Functions scope only, Production deploy context only (B3). |
 | `SUPABASE_URL` | all functions | yes | Also returned by `/api/config`. |
 | `SUPABASE_PUBLISHABLE_KEY` | config | yes | The only key that reaches the browser (via `/api/config`). Either a `sb_publishable_…` key or the legacy anon key. |
-| `SUPABASE_SERVICE_ROLE_KEY` | trip, agent, weather, fx, fx-refresh, demo-chat | yes | A `sb_secret_…` key or the legacy service_role key. Never returned or logged. |
-| `DEMO_SALT` | demo-chat | yes | A random string of at least 32 characters, used to hash visitor IPs. If it is missing, demo chat serves canned replies only (fail closed). |
+| `SUPABASE_SERVICE_ROLE_KEY` | trip, agent, weather, fx, fx-refresh, demo-chat | yes | A `sb_secret_…` key or the legacy service_role key. Never returned or logged. Production deploy context only (B3). |
+| `DEMO_SALT` | demo-chat | yes | A random string of at least 32 characters, used to hash visitor IPs. If it is missing, demo chat serves canned replies only (fail closed). Production deploy context only (B3). |
 | `DEMO_CHAT_PER_VISITOR_DAILY` | demo-chat | no | Default `5`. |
 | `DEMO_CHAT_GLOBAL_DAILY` | demo-chat | no | Default `200`. |
+| `AGENT_HOURLY_CAP` | agent | no | Default `30` (`LIMITS.chatPerHour`). Chat family only (`chat`, `panel_reply`, `panel_summary`), per user, rolling hour (§6.4.1, §15 C12). |
+| `AGENT_DAILY_CAP` | agent, trip (join), weather | no | Default `200` (`LIMITS.agentCallsPerDay`). Every ledger row per user per UTC day. |
+| `AGENT_GLOBAL_DAILY_CAP` | agent, trip (join), weather | no | Default `1000` (`DEFAULT_GLOBAL_DAILY_CAP` in `netlify/lib/quota.mjs`). Every ledger row, all users, per UTC day: the platform spend ceiling (N19). |
+
+Caps are parsed by `quotaCaps(env)` in `netlify/lib/quota.mjs`. A missing, empty or invalid value uses the default and **never means "no limit"**; the SQL function also raises on a null or negative cap (fail closed).
 
 AC-OP-4 lists `SUPABASE_ANON_KEY`. Use **`SUPABASE_PUBLISHABLE_KEY`** (it matches `.env.example`). PM: please align AC-OP-4. Read env only through `deps.env` (built from `process.env`), never through `Netlify.env`.
 
@@ -198,6 +203,7 @@ RLS: select for members only (**not** demo). No client writes. Codes never appea
 | joined_at | timestamptz default now() | |
 | removed_at | timestamptz | soft remove (AC-TR-13) |
 Unique `(trip_id, user_id) where user_id is not null`. RLS: select for members or demo. No client writes. Removed rows stay visible to members (so names in old outputs resolve). The UI hides them from lists.
+**Capacity trigger** `trip_members_capacity` (before insert or update, function `guard_trip_capacity()`, §5): locks the trip row (`for update`), counts the other active members, and if there are already 10 raises `'trip_full'` with **SQLSTATE `GT010`**. A row being removed, or an already-active row staying in the same trip, passes. This is the real 10-member guard: the handler's count is only a fast path, and two simultaneous joins can't both pass (QA BUG-1, §15 C13).
 
 **charter_answers**: shared preferences (one row per member)
 | column | type | notes |
@@ -377,10 +383,11 @@ RLS: select **own** only (`user_id = (select auth.uid())` and still a member). N
 | id | bigint identity PK | |
 | user_id | uuid | null for demo |
 | trip_id | uuid | |
-| task | text | §6.3 task name, or 'demo_chat' |
-| status | text | 'ok','refusal','invalid_output','timeout','upstream_error' |
-| input_tokens, output_tokens | integer | |
-RLS enabled, **no policies** (service only). Index (user_id, created_at).
+| task | text | §6.4 task name, or a non-Claude limited action: 'join' (§6.3), 'weather_geocode', 'weather_fetch' (§6.5). 1–64 chars |
+| status | text | 'pending','ok','refusal','invalid_output','timeout','upstream_error' |
+| input_tokens, output_tokens | integer | ≥ 0 or null |
+RLS enabled, **no policies** and no grant to anon/authenticated (service only). Indexes (user_id, created_at) and (created_at).
+Rows are written **only** by `agent_quota_take` (inserts a 'pending' reservation) and `agent_quota_finish` (sets the final status and token counts) (§5, §6.4.1). Rows are never deleted: a failed call still counts. A 'pending' row older than 5 minutes is treated as a crashed or timed-out call and closed as 'timeout' by the next take. It keeps counting until it ages out of the window. Demo chat does **not** use this table (it has `demo_chat_usage`).
 
 **fx_rates**
 | column | type | notes |
