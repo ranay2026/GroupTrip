@@ -60,7 +60,7 @@ Skye labels every answer "typical for these dates, not a forecast". In a session
 ### Budget conversions
 > @agent-trip-budget-keeper Convert these to USD and compare them: €1,240, £980 and ¥145,000 for the week. Frankfurter reference rates for 2026-12-09, base USD: EUR 0.92, GBP 0.79, JPY 152.4.
 
-Penny converts only with a Frankfurter rate and its date, shows both currencies, and adds the disclosure. Without a rate she shows the original price and says "not converted".
+The rates in these examples are made up; use the real ones from the app or frankfurter.dev. Penny converts only with a Frankfurter rate and its date, shows both currencies, and adds the disclosure. Without a rate she shows the original price and says "not converted".
 
 ### Logistics check of an itinerary
 > @agent-trip-logistics Check this plan: land at 22:40 on day 1, train to the second city at 07:15 on day 2, three nights there, then two different hotels for one night each before flying home at 06:00 on day 7.

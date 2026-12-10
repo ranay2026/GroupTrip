@@ -186,8 +186,8 @@ test('panel end to end: advocates, researcher, logistics, devils_advocate, then 
   assert.equal(calls.length, 7, 'one Claude call per step');
   assert.deepEqual(calls.map((c) => c.model), Array(7).fill(SONNET), 'every panel step runs on Sonnet');
   for (const c of calls) { assertCleanClaudeParams(c); assertNoCeilings(JSON.stringify(c), CEILINGS, 'panel prompt'); assert.doesNotMatch(userText(c), /private_to_this_advocate/); }
-  // Otto and Quinn (steps 5 and 6) must be id-free. The facilitator summary (step 7) is excluded on purpose: see QA note, it carries the raw table with UUIDs.
-  for (const c of calls.slice(3, 6)) assert.doesNotMatch(JSON.stringify(c), UUID);
+  // Every panel step (all 7) must be id-free.
+  for (const c of calls) assert.doesNotMatch(JSON.stringify(c), UUID);
   // the saved order of assistant rows follows the panel order
   const saved = s.h.table('chat_messages').filter((m) => m.panel_id === panelId && m.role === 'assistant').map((m) => m.agent_key);
   assert.deepEqual(saved, [...expected, 'facilitator']);

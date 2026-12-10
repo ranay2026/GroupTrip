@@ -20,6 +20,24 @@ export async function currentArguments(repo, tripId) {
   return currentBy(rows, (r) => r.member_id);
 }
 
+/** The published table of the active round, by option label and display name. No ids, no reason codes, filtered options only as a count. */
+async function publishedTable(repo, tripId, active) {
+  if (!active) return null;
+  const outs = await repo.listAgentOutputs(tripId, { kind: 'facilitator_table', decision_id: active.id });
+  const t = outs.find((o) => o.output && o.output.round === active.round && !o.output.noFit)?.output ?? null;
+  if (!t) return null;
+  const labelById = new Map((t.columns || []).map((c) => [c.optionId, c.label]));
+  const byLabel = (m) => Object.fromEntries(Object.entries(m || {}).filter(([id]) => labelById.has(id)).map(([id, v]) => [labelById.get(id), v]));
+  const rec = (t.columns || []).find((c) => c.optionId === t.recommendedOptionId);
+  return {
+    scoreTable: (t.rows || []).map((r) => ({ displayName: r.displayName, scores: byLabel(r.scores), reasons: byLabel(r.reasons) })),
+    totals: byLabel(t.totals),
+    recommendation: { option: rec ? rec.label : null, text: t.recommendationText ?? '', closeCall: !!t.closeCall },
+    compromises: (t.compromises || []).map((c) => ({ displayName: c.displayName, onWhat: c.onWhat })),
+    removed: (t.filtered || []).length
+  };
+}
+
 const argOf = (row) => (row ? { priorities: row.output.priorities, dealbreakers: row.output.dealbreakers, argument: row.output.argument } : null);
 
 /**
@@ -50,11 +68,9 @@ export async function loadGroupContext(deps, trip, { agentKind, targetMemberId =
   if (agentKind === 'facilitator') {
     const [answers, shapes, compromises] = await Promise.all([repo.listAnswers(trip.id), repo.listShapes(trip.id), repo.listCompromises(trip.id)]);
     const active = decisions.find((d) => ACTIVE_DECISION_STATUSES.includes(d.status));
-    let table = null;
-    if (active) {
-      const outs = await repo.listAgentOutputs(trip.id, { kind: 'facilitator_table', decision_id: active.id });
-      table = outs[0] ? outs[0].output : null;
-    }
+    const pub = await publishedTable(repo, trip.id, active);
+    const table = pub && { scoreTable: pub.scoreTable, totals: pub.totals, recommendation: pub.recommendation,
+      compromises: pub.compromises, optionsRemovedForLimits: pub.removed };
     const counts = new Map();
     for (const c of compromises) counts.set(c.member_id, (counts.get(c.member_id) || 0) + 1);
     return { ...base,
@@ -92,18 +108,9 @@ export async function loadGroupContext(deps, trip, { agentKind, targetMemberId =
     let recommendation = null;
     let removed = 0;
     if (active) {
-      const [all, outs] = await Promise.all([repo.listOptions(active.id, active.round),
-        repo.listAgentOutputs(trip.id, { kind: 'facilitator_table', decision_id: active.id })]);
-      options = all.filter((o) => !o.filtered);
-      const t = outs.find((o) => o.output && o.output.round === active.round && !o.output.noFit)?.output ?? null;
-      if (t) {
-        const labelById = new Map((t.columns || []).map((c) => [c.optionId, c.label]));
-        const byLabel = (m) => Object.fromEntries(Object.entries(m || {}).filter(([id]) => labelById.has(id)).map(([id, v]) => [labelById.get(id), v]));
-        scoreTable = (t.rows || []).map((r) => ({ displayName: r.displayName, scores: byLabel(r.scores), reasons: byLabel(r.reasons) }));
-        const rec = (t.columns || []).find((c) => c.optionId === t.recommendedOptionId);
-        recommendation = { option: rec ? rec.label : null, text: t.recommendationText ?? '', closeCall: !!t.closeCall };
-        removed = (t.filtered || []).length;
-      }
+      options = (await repo.listOptions(active.id, active.round)).filter((o) => !o.filtered);
+      const pub = await publishedTable(repo, trip.id, active);
+      if (pub) ({ scoreTable, recommendation, removed } = pub);
     }
     return buildDevilsAdvocateContext({ trip, charter: trip.charter,
       decision: active ? { title: active.title, type: active.type, status: active.status, round: active.round } : null,

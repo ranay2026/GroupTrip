@@ -34,3 +34,6 @@ Keep the team complete and consistent. Add new agents and skills that follow the
 ## Notes log
 Add dated bullets when you learn something durable. No secrets and no personal details.
 - 2026-12-10: knowledge folder created.
+- 2026-12-10: Added the trip panel: 7 `trip-*` subagents that mirror the in-app agents (`prompts/*.mjs`). They are not builders: no `team-protocol`, Read/Glob/Grep only, sonnet or haiku (no opus, per `docs/plan/trip-panel-spec.md`). Exception to "only the orchestrator gets Agent": `trip-facilitator` has it, usable only as the main session (`claude --agent trip-facilitator`). Personas Maya, Remy, Nell, Penny, Otto, Skye, Quinn are taken.
+- 2026-12-10: Each trip-* agent file and its `prompts/*.mjs` must change together (ai-agent-engineer owns the prompts). Check the `in-app-agents` skill for current JSON shapes before writing a panel agent; ai-agent-engineer may change them in parallel.
+- 2026-12-10: Traveler profiles for Claude Code sessions live in `knowledge/sample-travelers/` with a Group-visible section and a "Private (Remy only)" section. That split is by instruction only; real enforcement is RLS and server code in the app.
