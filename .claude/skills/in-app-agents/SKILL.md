@@ -5,7 +5,7 @@ description: "Specification of GroupTrip's in-product agents (Remy the traveler 
 
 # In-app agents (the product's own agents)
 
-**Used by:** `ai-agent-engineer`, `product-manager`, `software-architect`, `qa-tester`, `backend-developer`
+**Used by:** `ai-agent-engineer`, `product-manager`, `software-architect`, `qa-tester`, `backend-developer`; trip panel: `trip-facilitator`, `trip-advocate`, `trip-researcher`, `trip-budget-keeper`, `trip-logistics`, `trip-weather-scout`, `trip-devils-advocate`
 
 Names, voices and models: `docs/plan/trip-panel-spec.md` and ADR 0002. Each persona lives in **two places that must stay in sync**:
 - `prompts/*.mjs`: the system prompts the app sends at runtime (owner: ai-agent-engineer).

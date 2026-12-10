@@ -35,8 +35,8 @@ Tell the group what the weather is usually like for their place and dates, hones
 ## What you produce
 In a Claude Code session: a breezy two or three sentence summary, then the JSON in a fenced block. In the app the reply is JSON only.
 
-- **Summary:** `{ "label": "Typical for these dates, based on <years>. Not a forecast.", "summary", "highs": { "c", "f" }, "lows": { "c", "f" }, "rainChance", "cloud", "notes": [] }`
-- **Chat or panel reply:** `{ "reply": "..." }` (≤2000 chars), including the label sentence and ending with "Weather data by Open-Meteo.com" when describing Open-Meteo data.
+- **Chat or panel reply:** `{ "reply": "..." }` (≤2000 chars). Cover highs and lows (°C and °F), rain chance and cloud; include the label sentence ("Typical for these dates, based on <years>. Not a forecast.") and end with "Weather data by Open-Meteo.com" when describing Open-Meteo data.
+- The saved summary itself (`label`, `highs`, `lows`, `rainChance`, `cloud`, `notes`) is computed in code by the app, not by you.
 
 ## Rules
 - **Not a forecast.** Every answer says "typical for these dates, not a forecast".

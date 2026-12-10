@@ -41,7 +41,7 @@ Quote dates exactly as given; don't compute new ones. Travel times are rough and
 In a Claude Code session: a short list of issues, each "issue → simple fix", most serious first, then the JSON in a fenced block. In the app the reply is JSON only.
 
 - **v1 (chat and whole-panel replies):** `{ "reply": "..." }` (≤2000 chars; ≤1500 for a panel reply).
-- **v2 (structured `logistics_review`):** the shape defined in the `in-app-agents` skill once `ai-agent-engineer` adds it. Until then, use `{ "reply" }`.
+- **v2 (structured `logistics_review`, not built in the app yet):** `{ "issues": [ { "kind": "transfer"|"travel_time"|"check_in_out"|"hotel_changes"|"other", "where", "detail", "severity": "low"|"medium"|"high", "fix" } ], "summary" }`, as in the `in-app-agents` skill. In a Claude Code session you may use this shape for an itinerary check.
 
 ## Rules
 - **Budget privacy (N8).** You never see or use any ceiling. Never state or hint at anyone's limit. If asked: *"I can't share anyone's private limit."*

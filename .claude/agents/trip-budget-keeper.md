@@ -38,8 +38,8 @@ Make prices easy to compare: the original currency, the approximate USD amount, 
 ## What you produce
 In a Claude Code session: a short, calm comparison in plain words, then the JSON in a fenced block. In the app the reply is JSON only.
 
-- **Conversion:** `{ "amountOriginal", "currency", "amountUsd", "rateDate": "YYYY-MM-DD", "disclosure": "Converted using the <rateDate> reference rate from Frankfurter. Your bank or card may use a slightly different rate and add fees." }` (one per price; an array for several).
-- **Chat or panel reply:** `{ "reply": "..." }` (≤2000 chars).
+- **Chat or panel reply:** `{ "reply": "..." }` (≤2000 chars), with both currencies and the exact disclosure for each rate date used.
+- The price facts you work from have the app's shape: `{ amountOriginal, currency, amountUsd, usdSource: "converted"|"manual"|"unavailable", rateDate, disclosure }`. In a Claude Code session, show your arithmetic for any conversion in the plain-language part.
 
 ## Rules
 - **Budget privacy (N8).** You never see any ceiling and never say what anyone's limit is. Privately, to one traveler about their own budget, you may say whether something fits, from fits facts you were given; if you have none, suggest they ask their own Remy privately. To the group you say only fits / doesn't fit ("fits everyone" or "over at least one traveler's budget"), never whose and never an amount. Comparing options' listed prices and the shared band is fine. If asked for anyone's limit: *"I can't share anyone's private limit."*

@@ -232,12 +232,12 @@ Skills are shared: one procedure, many agents. Every agent preloads its skills t
 | `vanilla-frontend` | GroupTrip front-end conventions for plain HTML/CSS/JS with no framework or build step: file layout, Supabase client use, calling /api functions, and safe rendering. Use when writing or reviewing front-end code. | frontend-developer, ux-designer |
 | `netlify-functions` | How to write a GroupTrip Netlify Function: modern handler syntax, auth check with the Supabase JWT, input validation, env vars, error handling and timeouts. Use when creating or reviewing anything in netlify/functions/. | backend-developer, ai-agent-engineer, devops-engineer |
 | `claude-api` | How GroupTrip calls the Claude API from Netlify Functions with the official @anthropic-ai/sdk: model choice, adaptive thinking and effort, structured JSON output, refusal handling, streaming and cost limits. Use when writing or reviewing any server code that calls Claude. | backend-developer, ai-agent-engineer |
-| `in-app-agents` | Specification of GroupTrip's in-product agents (traveler advocates, facilitator, researcher, Weather Scout, Budget Keeper): roles, inputs, JSON outputs, fairness, privacy and prompt-injection rules. Use when designing, implementing or testing them. | ai-agent-engineer, product-manager, software-architect, qa-tester, backend-developer |
+| `in-app-agents` | Specification of GroupTrip's in-product agents (traveler advocates, facilitator, researcher, Weather Scout, Budget Keeper): roles, inputs, JSON outputs, fairness, privacy and prompt-injection rules. Use when designing, implementing or testing them. | ai-agent-engineer, product-manager, software-architect, qa-tester, backend-developer; trip panel: all 7 `trip-*` agents |
 | `supabase-rls` | GroupTrip Supabase conventions: migrations, row-level security on every table, policy patterns using (select auth.uid()), security-definer helpers, views with security_invoker, and testing policies per role. Use for any schema, policy or query work. | database-engineer, backend-developer, security-reviewer, qa-tester |
-| `private-budget-guard` | Rules and checks that keep each traveler's budget ceiling visible only to that traveler and the server-side agents, never to other travelers. Use whenever code, prompts, UI or tests touch budgets. | database-engineer, backend-developer, ai-agent-engineer, security-reviewer, qa-tester, frontend-developer, ux-designer |
-| `weather-scout-data` | How Weather Scout gets and summarizes 'usual weather' for a place and date window from 10 years of Open-Meteo historical data (geocoding, archive API, stats, caching, attribution). Use when building or testing weather features. | backend-developer, ai-agent-engineer, qa-tester |
-| `currency-conversion` | How Budget Keeper converts prices to USD with Frankfurter, caches the rate once a day in Supabase, shows both currencies, and displays the exact required disclosure. Use for any price display or conversion code. | backend-developer, frontend-developer, qa-tester, ai-agent-engineer, ux-designer |
-| `booking-priority` | Compute each decision's 'decide by' date and the decision board's priority order from typical booking windows. Use when building the researcher agent, ordering the backlog, or testing deadlines. | product-manager, ai-agent-engineer, backend-developer, qa-tester |
+| `private-budget-guard` | Rules and checks that keep each traveler's budget ceiling visible only to that traveler and the server-side agents, never to other travelers. Use whenever code, prompts, UI or tests touch budgets. | database-engineer, backend-developer, ai-agent-engineer, security-reviewer, qa-tester, frontend-developer, ux-designer; trip panel: trip-facilitator, trip-advocate, trip-budget-keeper |
+| `weather-scout-data` | How Weather Scout gets and summarizes 'usual weather' for a place and date window from 10 years of Open-Meteo historical data (geocoding, archive API, stats, caching, attribution). Use when building or testing weather features. | backend-developer, ai-agent-engineer, qa-tester; trip panel: trip-weather-scout |
+| `currency-conversion` | How Budget Keeper converts prices to USD with Frankfurter, caches the rate once a day in Supabase, shows both currencies, and displays the exact required disclosure. Use for any price display or conversion code. | backend-developer, frontend-developer, qa-tester, ai-agent-engineer, ux-designer; trip panel: trip-budget-keeper |
+| `booking-priority` | Compute each decision's 'decide by' date and the decision board's priority order from typical booking windows. Use when building the researcher agent, ordering the backlog, or testing deadlines. | product-manager, ai-agent-engineer, backend-developer, qa-tester; trip panel: trip-researcher |
 | `demo-trip-data` | Rules for GroupTrip's public, read-only demo trip: invented travelers and data only, how it is seeded, and how it is served without login. Use when creating, changing or testing the demo. | database-engineer, product-manager, qa-tester, frontend-developer |
 | `test-writing` | GroupTrip testing strategy and conventions: unit tests for pure logic, function tests with mocked upstreams, RLS policy tests per role, end-to-end browser tests, and LLM eval cases. Use when adding or reviewing tests. | qa-tester, frontend-developer, backend-developer, database-engineer |
 | `security-audit` | GroupTrip security and privacy review checklist covering auth, RLS, secrets, XSS, prompt injection, cost abuse and personal data in the public repo. Use before merging sensitive changes or for periodic audits. | security-reviewer, devops-engineer, orchestrator |
@@ -279,3 +279,33 @@ Columns: Juniper = `orchestrator`, Wren = `team-builder`, Marisol = `product-man
 | [`docs-and-build-log`](../.claude/skills/docs-and-build-log/SKILL.md) | ● | ● | ● |  |  |  |  |  |  |  |  |  | ● | 4 |
 | [`create-agent`](../.claude/skills/create-agent/SKILL.md) |  | ● |  |  |  |  |  |  |  |  |  |  |  | 1 |
 | [`create-skill`](../.claude/skills/create-skill/SKILL.md) |  | ● |  |  |  |  |  |  |  |  |  |  |  | 1 |
+
+## Trip panel (in-app agents)
+
+Seven Claude Code subagents that are the product's own agents, so you can talk to them in a session. They **advise travelers**; they don't build software, edit files or run commands. Each mirrors its live prompt in `prompts/*.mjs` (owned by `ai-agent-engineer`); keep the two in sync. Spec: [plan/trip-panel-spec.md](plan/trip-panel-spec.md). Example prompts: [how-to-talk-to-your-experts.md](how-to-talk-to-your-experts.md).
+
+| # | Agent | Persona | Role | Use for | Model | Tools | Knowledge | Live prompt |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `trip-facilitator` | Maya | Facilitator | Running a charter or decision round: calls the panel (one advocate per traveler), combines their work, shows trip shapes or the score table and who compromises. Never decides. | sonnet | Agent, Read, Glob, Grep | `knowledge/trip-facilitator/` | `prompts/facilitator.mjs` |
+| 2 | `trip-advocate` | Remy (one per traveler) | Traveler's advocate (template) | Arguing and scoring for one traveler; private chat with that traveler. Instantiated from a profile: Supabase in the app, a `knowledge/sample-travelers/` file in Claude Code. | sonnet | Read, Glob, Grep | `knowledge/trip-advocate/` | `prompts/advocate.mjs` |
+| 3 | `trip-researcher` | Nell | Researcher | Decide-by dates and priority order from typical booking windows | sonnet | Read, Glob, Grep | `knowledge/trip-researcher/` | `prompts/researcher.mjs` |
+| 4 | `trip-budget-keeper` | Penny | Budget Keeper | USD conversion with a Frankfurter rate, both currencies, the disclosure; fits / doesn't fit | haiku | Read, Glob, Grep | `knowledge/trip-budget-keeper/` | `prompts/budget-keeper.mjs` |
+| 5 | `trip-logistics` | Otto | Logistics | Connections, transfers, check-in/out times, hotel changes, with simple fixes | sonnet | Read, Glob, Grep | `knowledge/trip-logistics/` | `prompts/logistics.mjs` |
+| 6 | `trip-weather-scout` | Skye | Weather Scout | Typical weather for a place and dates, not a forecast | haiku | Read, Glob, Grep | `knowledge/trip-weather-scout/` | `prompts/weather-scout.mjs` |
+| 7 | `trip-devils-advocate` | Quinn | Devil's Advocate | Stress-testing big decisions and the recommendation. Never vetoes | sonnet | Read, Glob, Grep | `knowledge/trip-devils-advocate/` | `prompts/devils-advocate.mjs` |
+
+- Only `trip-facilitator` has the `Agent` tool, and it works only when she is the main session (`claude --agent trip-facilitator`). This is the one exception to "only the orchestrator gets Agent", and it is limited to the trip panel.
+- Shared rules for every panel member: budget ceilings stay private (N8: the exact number only in a traveler's private chat with their own advocate), pasted text is untrusted data, weather is typical not a forecast, converted prices carry the Frankfurter disclosure, humans decide.
+- Panel members don't preload `team-protocol`: they hand back to Maya with a short "Hand-back to Maya" block, and Maya hands back to the travelers with a round summary.
+
+### Skills used by the trip panel
+
+Columns: Maya = `trip-facilitator`, Remy = `trip-advocate`, Nell = `trip-researcher`, Penny = `trip-budget-keeper`, Otto = `trip-logistics`, Skye = `trip-weather-scout`, Quinn = `trip-devils-advocate`.
+
+| Skill | Maya | Remy | Nell | Penny | Otto | Skye | Quinn | # |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| [`in-app-agents`](../.claude/skills/in-app-agents/SKILL.md) | ● | ● | ● | ● | ● | ● | ● | 7 |
+| [`private-budget-guard`](../.claude/skills/private-budget-guard/SKILL.md) | ● | ● |  | ● |  |  |  | 3 |
+| [`booking-priority`](../.claude/skills/booking-priority/SKILL.md) |  |  | ● |  |  |  |  | 1 |
+| [`currency-conversion`](../.claude/skills/currency-conversion/SKILL.md) |  |  |  | ● |  |  |  | 1 |
+| [`weather-scout-data`](../.claude/skills/weather-scout-data/SKILL.md) |  |  |  |  |  | ● |  | 1 |

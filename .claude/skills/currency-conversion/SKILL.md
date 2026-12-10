@@ -5,7 +5,7 @@ description: "How Budget Keeper converts prices to USD with Frankfurter, caches 
 
 # Currency conversion (Budget Keeper)
 
-**Used by:** `backend-developer`, `frontend-developer`, `qa-tester`, `ai-agent-engineer`, `ux-designer`
+**Used by:** `backend-developer`, `frontend-developer`, `qa-tester`, `ai-agent-engineer`, `ux-designer`; trip panel: `trip-budget-keeper`
 
 Reference: `docs/frankfurter.md`.
 

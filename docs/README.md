@@ -14,7 +14,8 @@ Research and decisions for GroupTrip, a group trip planning web app where a team
 | [supabase-auth-rls.md](supabase-auth-rls.md) | Magic-link login, row-level security, owner-only private budget, public demo trip |
 | [netlify-functions-claude.md](netlify-functions-claude.md) | Netlify Functions calling the Claude API with the key in environment variables. Limits and security checklist |
 | [expert-roster.md](expert-roster.md) | The build team: 13 agents, their skills, knowledge folders, and the skill × agent matrix |
-| [agent-brains.md](agent-brains.md) | Model choice and personality (name, voice, working style) for each agent |
+| [agent-brains.md](agent-brains.md) | Model choice and personality (name, voice, working style) for each agent, including the trip panel |
+| [how-to-talk-to-your-experts.md](how-to-talk-to-your-experts.md) | How to start a session with the trip panel (`trip-*` in-app agents) or the build team, with example prompts |
 | [build-log.md](build-log.md) | Prompts given to the coding agent and what each produced |
 
 ### Plans, design, architecture and decisions (v1)

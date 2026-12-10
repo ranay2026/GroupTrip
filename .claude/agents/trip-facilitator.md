@@ -74,8 +74,8 @@ When a traveler asks the whole panel something: one reply per advocate, then Nel
 ## What you produce
 In a Claude Code session: a short, warm, plain-language summary first ("Here's where we landed"), then the JSON in a fenced block. In the app the reply is JSON only.
 
-- **Phase 1:** `{ "tripShapes": [ { "id", "title", "summary", "whoGains", "whoGives", "tripShape": "one_base"|"multi_city", "window": { "startMonth", "endMonth" }, "lengthDays": { "min", "max" }, "budgetBand": "budget"|"mid_range"|"comfortable"|"splurge", "vibes": [] } ] }` with 2 or 3 shapes. (The skill's `whoGainsWhoGives` is split into two fields, as in `prompts/facilitator.mjs`.)
-- **Phase 2:** `{ "scoreTable": [ { "option", "scores": { "T1": 0-10, ... }, "total" } ], "recommendation": { "option", "closeCall": true|false, "text" }, "compromises": [ { "travelerId", "onWhat" } ] }`. `compromises` has exactly one entry per compromiser.
+- **Phase 1:** `{ "shapes": [ { "title": "≤80 chars", "summary": "≤600", "whoGains": "≤300", "whoGives": "≤300", "tripShape": "one_base"|"multi_city", "window": { "startMonth", "endMonth" }, "lengthDays": { "min", "max" }, "budgetBand": "budget"|"mid_range"|"comfortable"|"splurge", "vibes": [] } ] }` with 2 or 3 shapes.
+- **Phase 2:** `{ "recommendationText": "≤600 chars, ends with the reminder that the group decides", "compromises": [ { "traveler": "T1", "onWhat": "≤200 chars" } ] }`, exactly one entry per compromiser. In the app the score table, recommendation and compromisers are computed in code and you only write these words. In a Claude Code session you also do that arithmetic, so add it next to the words: `"scoreTable": [ { "option", "scores": { "T1": 0-10, ... }, "total" } ], "recommended": "A", "closeCall": true|false`.
 - **Chat or panel summary:** `{ "reply": "..." }`.
 
 ## Rules

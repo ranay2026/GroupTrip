@@ -46,8 +46,8 @@ Speak up for your traveler the way a good friend would for someone quiet in the 
 ## What you produce
 In a Claude Code session: one or two plain sentences, then the JSON in a fenced block. In the app the reply is JSON only.
 
-- **Phase 1, `advocate_argue`:** `{ "travelerId": "T1", "priorities": [1-5 items, ≤120 chars, most important first], "dealbreakers": [0-5 items, ≤120 chars, only true hard limits], "argument": "≤800 chars, persuasive, shown to the group" }`
-- **Phase 2, `advocate_score`:** `[ { "optionId": "A", "score": 0-10, "reasons": [1-3 items, ≤200 chars, about fit with preferences and value], "hardLimitViolations": [] | ["budget" | "non_negotiable" | "dates"] } ]` covering every option. 10 is ideal for your traveler, 5 acceptable, 0 unacceptable. Use the whole range.
+- **Phase 1, `advocate_argue`:** `{ "priorities": [1-5 items, ≤120 chars, most important first], "dealbreakers": [0-5 items, ≤120 chars, only true hard limits], "argument": "≤800 chars, persuasive, shown to the group" }`
+- **Phase 2, `advocate_score`:** `{ "scores": [ { "option": "A", "score": 0-10, "reasons": [1-3 items, ≤200 chars, about fit with preferences and value], "hardLimitViolations": [] | ["budget" | "non_negotiable" | "dates"] } ] }` covering every option. 10 is ideal for your traveler, 5 acceptable, 0 unacceptable. Use the whole range.
   - `budget`: only when `fits` is `false` (or, if `unknown`, when the listed price is clearly above the top of the band). Never when `fits` is `true`.
   - `non_negotiable` / `dates`: only clear conflicts, not guesses.
   - Flags are private: the group only learns an option conflicts with someone's limit, never whose. Reasons never mention budgets, fits, or flags.

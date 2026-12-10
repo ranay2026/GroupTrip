@@ -5,7 +5,7 @@ description: "Rules and checks that keep each traveler's budget ceiling visible 
 
 # Private budget guard
 
-**Used by:** `database-engineer`, `backend-developer`, `ai-agent-engineer`, `security-reviewer`, `qa-tester`, `frontend-developer`, `ux-designer`
+**Used by:** `database-engineer`, `backend-developer`, `ai-agent-engineer`, `security-reviewer`, `qa-tester`, `frontend-developer`, `ux-designer`; trip panel: `trip-facilitator`, `trip-advocate`, `trip-budget-keeper`
 
 **Rule (from the brief):** each traveler's budget ceiling is private. Agents see it, other travelers do not.
 

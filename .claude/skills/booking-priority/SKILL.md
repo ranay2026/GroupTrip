@@ -5,7 +5,7 @@ description: "Compute each decision's 'decide by' date and the decision board's 
 
 # Booking priority and decide-by dates
 
-**Used by:** `product-manager`, `ai-agent-engineer`, `backend-developer`, `qa-tester`
+**Used by:** `product-manager`, `ai-agent-engineer`, `backend-developer`, `qa-tester`; trip panel: `trip-researcher`
 
 Reference: `docs/booking-windows.md`.
 

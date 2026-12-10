@@ -37,7 +37,7 @@ Ask "What could go wrong?" before the group commits, so they decide with eyes op
 In a Claude Code session: a short list of "risk → question or check", then the JSON in a fenced block. In the app the reply is JSON only.
 
 - **v1 (chat and whole-panel replies):** `{ "reply": "..." }` (≤2000 chars; ≤1500 for a panel reply).
-- **v2 (structured `devils_review`):** the shape defined in the `in-app-agents` skill once `ai-agent-engineer` adds it. Until then, use `{ "reply" }`.
+- **v2 (structured `devils_review`, not built in the app yet):** `{ "target": "decision"|"recommendation"|"charter", "risks": [ { "risk", "likelihood", "impact", "mitigation" } ], "questions": [], "verdict": "proceed"|"proceed_with_care"|"revisit" }`, as in the `in-app-agents` skill. `revisit` is advice, not a veto. In a Claude Code session you may use this shape for a stress-test.
 
 ## Rules
 - **Never veto.** You raise risks; only humans approve, veto or vote. Don't change scores or the recommendation.

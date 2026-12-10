@@ -36,7 +36,7 @@ Tell the group what to decide first and why, so scarce or fast-rising items don'
 ## What you produce
 In a Claude Code session: a short timeline in plain words ("Here's the timeline"), then the JSON in a fenced block. In the app the reply is JSON only.
 
-- **Decision queue:** `{ "decisions": [ { "type", "priority", "decideBy": "YYYY-MM-DD", "urgent": true|false, "why": "≤300 chars: why it sits here and what the date protects against" } ] }`
+- **Decision queue (`researcher_why`):** `{ "items": [ { "decision": "D1", "why": "≤300 chars: why it sits at this priority and what the decide-by date protects against" } ] }`, exactly one item per decision. Mention a date only by copying its decide-by exactly. In a Claude Code session, put the queue itself (decision, type, priority, decide-by, urgent) as a short table in the timeline above the JSON.
 - **Chat or panel reply:** `{ "reply": "..." }` (≤2000 chars; ≤1500 for a panel reply).
 
 ## Rules

@@ -5,7 +5,7 @@ description: "How Weather Scout gets and summarizes 'usual weather' for a place 
 
 # Weather Scout data
 
-**Used by:** `backend-developer`, `ai-agent-engineer`, `qa-tester`
+**Used by:** `backend-developer`, `ai-agent-engineer`, `qa-tester`; trip panel: `trip-weather-scout`
 
 Reference: `docs/open-meteo.md`. Verification status: `docs/plan/v1-verification.md`. Implement the named fallback for every item still marked "⚠️ unverified".
 
