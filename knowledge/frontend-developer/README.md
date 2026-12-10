@@ -30,3 +30,4 @@ Build an accessible, fast, framework-free front end that faithfully implements t
 ## Notes log
 Add dated bullets when you learn something durable. No secrets and no personal details.
 - 2026-12-10: knowledge folder created.
+- 2026-12-10: v1 front end built. supabase-js UMD is a classic script (window.supabase), so getSupabase() is async. PKCE flow keeps the #/route after the magic link (?code=). Unpublished advocate_scores are unreadable, so compare resume asks facilitator_table first and re-runs only advocates the server lists as missing. Only data.js may name the ceiling table (tested). Smoke: node tests/e2e/frontend-smoke.mjs.
