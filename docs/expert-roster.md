@@ -1,6 +1,6 @@
 # Expert Roster: the GroupTrip Build Team
 
-A team of 13 Claude Code subagents that build GroupTrip, the app described in [product-brief.md](product-brief.md). This team **builds** the product. It's separate from the AI agents that live **inside** the product (advocates, facilitator, researcher, Weather Scout, Budget Keeper), which are specified in the `in-app-agents` skill and designed by `ai-agent-engineer`.
+A team of 13 Claude Code subagents that build GroupTrip, the app described in [product-brief.md](product-brief.md). This team **builds** the product. It's separate from the AI agents that live **inside** the product (advocates, facilitator, researcher, Budget Keeper, Logistics, Weather Scout, Devil's Advocate), which are specified in the `in-app-agents` skill and designed by `ai-agent-engineer`. Those also exist as `trip-*` Claude Code subagents: see [Trip panel (in-app agents)](#trip-panel-in-app-agents) at the end.
 
 - Agent definitions: `.claude/agents/<agent-name>.md`
 - Shared skills: `.claude/skills/<skill-name>/SKILL.md`

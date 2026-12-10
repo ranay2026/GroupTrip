@@ -1,6 +1,6 @@
 // Group-visible context for chat, panel and demo chat (contract 7.6). Never loads a ceiling:
 // ceilings are read only in ceilings.mjs and passed to the prompt builders by the agent handler for own-advocate tasks.
-import { publicAnswers, publicCharter } from './agents/context.mjs';
+import { publicAnswers, publicCharter, buildLogisticsContext, buildDevilsAdvocateContext } from './agents/context.mjs';
 import { describePrice, DISCLOSURE_TEMPLATE } from '../../public/js/lib/money.js';
 import { LEAD_DAYS, ACTIVE_DECISION_STATUSES } from '../../public/js/lib/constants.js';
 
@@ -71,30 +71,43 @@ export async function loadGroupContext(deps, trip, { agentKind, targetMemberId =
 
   if (agentKind === 'logistics') {
     // Charter shape, places, dates, the decision queue and approved options. No ceilings, no scores.
-    const approved = [];
-    for (const d of decisions.filter((x) => x.status === 'approved' && x.final_option_id)) {
-      const o = (await repo.listOptions(d.id, d.round)).find((x) => x.id === d.final_option_id);
-      if (o) approved.push({ decision: d.title, type: d.type, option: { title: o.title, details: o.details ?? null } });
+    const rows = [];
+    for (const d of decisions) {
+      let approvedOption = null;
+      if (d.status === 'approved' && d.final_option_id) {
+        const o = (await repo.listOptions(d.id, d.round)).find((x) => x.id === d.final_option_id);
+        if (o) approvedOption = { label: o.label, title: o.title, details: o.details ?? null };
+      }
+      rows.push({ title: d.title, type: d.type, status: d.status, priority: d.priority, decide_by: d.decide_by,
+        urgent: d.urgent, place: d.place ?? null, approvedOption });
     }
-    return { ...base,
-      places: decisions.filter((d) => d.place).map((d) => ({ decision: d.title, place: { name: d.place.name, country: d.place.country } })),
-      queue: decisions.map((d) => ({ type: d.type, title: d.title, priority: d.priority, decideBy: d.decide_by, status: d.status })),
-      approvedOptions: approved };
+    return buildLogisticsContext({ trip, charter: trip.charter, decisions: rows });
   }
 
   if (agentKind === 'devils_advocate') {
-    // The charter, the current decision's options, published scores and the recommendation. No ceilings, no filter reasons by person.
+    // The charter, the current decision's options, published scores and the recommendation, by option label (never ids).
     const active = decisions.find((d) => ACTIVE_DECISION_STATUSES.includes(d.status));
-    let activeDecision = null;
+    let options = [];
+    let scoreTable = [];
+    let recommendation = null;
+    let removed = 0;
     if (active) {
-      const [options, outs] = await Promise.all([repo.listOptions(active.id, active.round),
+      const [all, outs] = await Promise.all([repo.listOptions(active.id, active.round),
         repo.listAgentOutputs(trip.id, { kind: 'facilitator_table', decision_id: active.id })]);
-      const table = outs[0] ? outs[0].output : null;
-      activeDecision = { type: active.type, title: active.title, status: active.status, round: active.round,
-        options: options.filter((o) => !o.filtered).map((o) => ({ label: o.label, title: o.title, details: o.details ?? null })),
-        publishedTable: table, recommendedOptionId: active.recommended_option_id ?? null };
+      options = all.filter((o) => !o.filtered);
+      const t = outs.find((o) => o.output && o.output.round === active.round && !o.output.noFit)?.output ?? null;
+      if (t) {
+        const labelById = new Map((t.columns || []).map((c) => [c.optionId, c.label]));
+        const byLabel = (m) => Object.fromEntries(Object.entries(m || {}).filter(([id]) => labelById.has(id)).map(([id, v]) => [labelById.get(id), v]));
+        scoreTable = (t.rows || []).map((r) => ({ displayName: r.displayName, scores: byLabel(r.scores), reasons: byLabel(r.reasons) }));
+        const rec = (t.columns || []).find((c) => c.optionId === t.recommendedOptionId);
+        recommendation = { option: rec ? rec.label : null, text: t.recommendationText ?? '', closeCall: !!t.closeCall };
+        removed = (t.filtered || []).length;
+      }
     }
-    return { ...base, activeDecision };
+    return buildDevilsAdvocateContext({ trip, charter: trip.charter,
+      decision: active ? { title: active.title, type: active.type, status: active.status, round: active.round } : null,
+      options, scoreTable, recommendation, optionsRemovedForLimits: removed });
   }
 
   if (agentKind === 'weather_scout') {
