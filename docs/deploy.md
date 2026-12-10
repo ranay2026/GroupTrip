@@ -19,7 +19,7 @@ Authentication > URL Configuration:
 - **Site URL:** the production URL (`https://<site>.netlify.app` or the custom domain).
 - **Redirect URLs (allow-list), production project:**
   - `https://<site>.netlify.app/**` (and `https://<custom-domain>/**` if you have one)
-  - optionally `http://localhost:8888/**` (`netlify dev`), only if you sign in locally against this project
+  - **No `localhost` entry** in the production project. For local sign-in, use a separate Supabase project with no real data (security re-review, condition 1).
   - **No wildcard deploy-preview entry** (never `https://*--<site>.netlify.app/**`).
 
 Why (security finding B3): this repo is public, so anyone can open a pull request. If a preview URL were on the allow-list, a stranger's page on that URL could request a sign-in link for someone else, catch the code when they click the real email, and take over their account. Production-only closes that path. If previews ever need sign-in, point them at a separate Supabase project that holds no real data.

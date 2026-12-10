@@ -78,3 +78,66 @@ A record of each prompt given to the AI coding agent and what it produced.
 - The two Claude Code doc pages were read through a fetch tool that returned the first ~40,000 characters verbatim and a summary of the rest. Frontmatter fields used (`name`, `description`, `tools`, `model`, `color`, `skills`; skill `name`, `description`, `argument-hint`, `user-invocable`) were confirmed in the verbatim parts.
 - Persona names are invented first names. The repo contains no keys, real names or personal details.
 - No application code was written yet. The next step is to run `claude --agent orchestrator` and plan milestone M0/M1.
+
+---
+
+## Entry 3: Version 1 of the app, built by the agent team (2026-12-10)
+
+### Prompt
+
+> @agent-orchestrator Have the team build version 1 of the app described in docs/product-brief.md. Keep v1 small and reliable; anything that risks that goes on a version 2 list instead.
+>
+> Order of work:
+> 1. The product manager writes v1 requirements and acceptance criteria first (docs/plan/v1-requirements.md). v1 must include: magic-link login; creating a trip and inviting travelers; Phase 1 Trip Charter (each traveler states preferences, advocates argue, the facilitator proposes 2–3 trip shapes, the group votes, the charter locks); Phase 2 Decision board (travelers paste 2–3 options, hard limits filter, advocates score, score table with who compromises, approve/veto, decision log, decide-by dates from docs/booking-windows.md); Weather Scout usual-weather summary from Open-Meteo historical data; Budget Keeper USD conversion with Frankfurter, the daily cached rate, and the exact disclosure sentence; private budget ceilings; and a page where users can see each in-app agent (name, role, model) and chat with them, plus a "whole panel" mode run by the facilitator.
+> 2. The architect picks the simplest setup that deploys on Netlify with plain HTML/JS, Netlify Functions and Supabase, and writes the database setup as SQL files I can paste into Supabase.
+> 3. Before coding, verify every item marked ⚠️ in docs/ against the official docs and fix the docs.
+> 4. Developers build it. All Claude API calls go through Netlify Functions; ANTHROPIC_API_KEY and the Supabase service key only ever come from environment variables.
+> 5. Build a public, read-only demo trip with invented sample travelers that works without logging in. Show saved agent results, and limit any live agent chat on the demo so strangers can't run up my API bill.
+> 6. QA tests every feature against the acceptance criteria. The security reviewer checks that no keys, private budgets or personal data can leak, including through the browser.
+>
+> Run experts in parallel whenever their inputs are ready, and only wait when one needs another's output. Add a Resources page listing every link the project relies on (official docs for each library and API, the GitHub repo, and the guide https://claude.ai/artifact/NTCut33EUofio3qY7ZNCXQ), linked from the footer. Add a netlify.toml and a README with step-by-step deploy instructions written for a non-developer, including the Supabase setup and which Netlify environment variables to add. Log this prompt and the results in docs/build-log.md, push everything to main, and tell me in plain language what was built, what I need to do to deploy it, and what is left for version 2.
+
+### How the work ran
+
+The orchestrator agent, run as a subagent, couldn't start other agents itself, so it wrote the plan (`docs/plan/v1-plan.md`) and the main session ran the waves, calling each specialist directly:
+
+| Wave | Agents (parallel where possible) | Output |
+|---|---|---|
+| A | product-manager | `docs/plan/v1-requirements.md` (189 acceptance criteria), `docs/plan/v2-list.md` |
+| B | software-architect (⚠️ check), ux-designer, software-architect (design) | `docs/plan/v1-verification.md` + corrected research docs, `docs/design/v1-ux.md`, `docs/adr/0001-v1-architecture.md`, `docs/architecture.md`, `docs/plan/v1-contracts.md` |
+| C | database-engineer, backend-developer, ai-agent-engineer, frontend-developer, devops-engineer | SQL setup, Netlify Functions, in-app agent prompts and logic, front end, `netlify.toml` / CI / secret scan |
+| D | security-reviewer (database, then full app), qa-tester, software-architect (review of deviations) | `docs/security/*.md`, `docs/qa/v1-report.md`, contract §15 |
+| E | database-engineer, backend-developer, ai-agent-engineer, frontend-developer, devops-engineer | Fixes for every blocking finding, then re-test by qa-tester and re-review by security-reviewer |
+| F | technical-writer, main session | `README.md` deploy guide, docs index, this entry |
+
+Decisions the main session made along the way are recorded in `docs/plan/v1-requirements.md` → "Resolved for v1" (for example: no automatic approval after a decide-by date, the organizer decides; budget bands; advocates in group-visible tasks get "fits / doesn't fit" facts instead of the exact ceiling).
+
+### What was produced
+
+| Area | Files |
+|---|---|
+| Database (paste into Supabase in order) | `supabase/setup/01_schema.sql`, `02_policies.sql`, `03_demo_seed.sql`; policy tests `supabase/tests/rls_01`–`rls_07` + README |
+| Server | 7 Netlify Functions in `netlify/functions/` (`config`, `trip`, `agent`, `weather`, `fx`, `fx-refresh` daily, `demo-chat`); shared code in `netlify/lib/` (auth, quotas, ceilings, privacy scrub, Claude calls, weather, currency, demo) |
+| In-app agents | `netlify/lib/agents/` (tasks, schemas, validation, context builders, scoring), `prompts/`, `docs/agents/`, eval cases in `tests/evals/` |
+| Front end | `public/index.html`, `app.html`, `demo.html`, `resources.html`, `public/js/**`, `public/css/main.css`, `public/vendor/supabase.js` (pinned) |
+| Deploy | `netlify.toml` (security headers, CSP), `.env.example` (names only), `.github/workflows/ci.yml`, `scripts/secret-scan.sh`, `docs/deploy.md`, `README.md` |
+| Plans and reviews | `docs/plan/*`, `docs/design/v1-ux.md`, `docs/adr/`, `docs/qa/v1-report.md`, `docs/security/2026-12-10-v1-database.md`, `docs/security/2026-12-10-v1-app.md` |
+
+### Results
+
+- `npm test`: **305 pass, 0 fail, 0 todo** (unit, function, agent tests; no real network calls).
+- Front-end smoke test (Playwright, Supabase and `/api/*` stubbed): **all checks pass**.
+- SQL policy tests on a local PostgreSQL 16 stand-in for Supabase: setup files run twice cleanly; **318 checks, 0 fail**.
+- `scripts/secret-scan.sh`: **clean**. Git history scan: no real keys.
+- Acceptance criteria: **164 pass, 24 partial (need a live deploy to finish checking), 1 not testable here (the magic-link email), 0 fail**, out of 189.
+- Security: **approved with conditions.** No path found for keys, another traveler's budget ceiling or personal data to reach the browser. The conditions are six deploy-time settings, listed in `README.md` → "Before any real person signs in".
+- Bugs found and fixed during review included: a demo-chat cap that failed open when unset, a race that let parallel requests bypass Claude call limits, a deploy-preview setup that could hijack sign-ins, a race that let a trip exceed 10 travelers, and an organizer path that could approve an option before budget filtering.
+
+### Notes
+
+- **Not run against live services.** This build environment had no access to Supabase, Netlify, Claude, Open-Meteo or Frankfurter. All behavior with them is tested with fakes. The first real check is the post-deploy checklist.
+- **⚠️ items:** of 18, 6 verified, 4 corrected, 1 partly verified, 7 still unverified. Each unverified item has a safe fallback in code (`docs/plan/v1-verification.md`).
+- **Login emails** need a custom email provider (Supabase's built-in email only reaches your Supabase team members, about 2 per hour). The demo works without it.
+- **The guide's dashboard menu names** (Netlify, Supabase, Anthropic) are written from documentation, not checked in the live dashboards.
+- **Personal data note:** one commit author field in the repo's history (the first commit, made through GitHub) shows a personal email address. No file contains it. Turning on GitHub's email privacy setting prevents this in future commits.
+- Remaining non-blocking items are in `docs/plan/v2-list.md`.

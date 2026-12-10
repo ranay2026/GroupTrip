@@ -1,15 +1,18 @@
 # Status
 
-Updated: 2026-12-10 by orchestrator (Juniper)
-
-## In progress
-- v1 build (build-log Entry 3). Plan: [v1-plan.md](v1-plan.md)
-
-## Blocked
-- The orchestrator run had no `Agent` (delegation) tool, so no specialist tasks have been dispatched yet. The main session needs to run waves A–F of `v1-plan.md` directly, or re-run the orchestrator with the Agent tool available.
+Updated: 2026-12-10 (main session, acting as orchestrator)
 
 ## Done
-- v1 task breakdown (`docs/plan/v1-plan.md`)
+- v1 built, tested and security-reviewed (build-log Entry 3).
+  - `npm test` 305/305.
+  - Smoke test passes.
+  - SQL policy tests: 318 checks, 0 fail.
+  - Secret scan clean.
+  - Security verdict: approved with conditions.
 
-## Next
-- Wave A, T1: product-manager writes `docs/plan/v1-requirements.md` and `docs/plan/v2-list.md`.
+## Next (user)
+- Deploy using `README.md`, including the six security conditions in "Before any real person signs in".
+- Run the post-deploy checklist (`README.md` Step 4, `docs/qa/v1-report.md` post-deploy checks).
+
+## Next (team, v2)
+- See `docs/plan/v2-list.md`.

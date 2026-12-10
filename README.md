@@ -155,6 +155,17 @@ How to set each one:
 - **Small screens.** In the developer tools, use the device view at 360 pixels wide. Check the main pages. Nothing should scroll sideways.
 - **Two taps at once.** Double-click **Approve** on a decision. You should see one approval, not two.
 
+### Before any real person signs in (security checklist)
+
+The security review approved v1 **on the condition that you do these six things** when you deploy:
+
+1. **Supabase redirect URLs:** list only your production site address (and custom domain, if any). No wildcard preview entry and no `localhost`.
+2. **Netlify deploy previews:** for pull requests from forks, choose **Require approval**, or turn Deploy Previews off.
+3. **Secrets for Production only:** `ANTHROPIC_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `DEMO_SALT` get a value only in the Production deploy context. If your Netlify plan can't do that, turn Deploy Previews off.
+4. **Anthropic spend limit:** set a monthly limit in the Anthropic Console.
+5. **Supabase:** Realtime has no GroupTrip tables, and query plans stay off (Step 2).
+6. **Run the Step 4 checklist** after deploying and write down the date it passed.
+
 ### Step 5. Costs and limits
 
 - **Hosting.** Netlify and Supabase have free tiers. Their limits change, so check their pricing pages before you rely on a free tier.
