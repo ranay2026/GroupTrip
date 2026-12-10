@@ -4,6 +4,54 @@ Owner: qa-tester (Mateo) · Task T9 of `docs/plan/v1-plan.md` · Date: 2026-12-1
 Scope: every AC, NF and "Definition of v1 done" item in `docs/plan/v1-requirements.md`, tested in the build container only.
 Fake data only. No live Supabase, Claude, Open-Meteo or Frankfurter was available, so those parts are listed under "Post-deploy manual checks".
 
+## Re-test after fixes (2026-12-10)
+
+Scope: backend fixes (`docs/plan/v1-contracts.md` section 15; security B2, N8, N11, N12, N13, N15, N19), front end N9 and N14, the DB functions `agent_quota_take` / `agent_quota_finish` and `guard_trip_capacity`, and the later DB commit "Quota caps count only Claude tasks; unique log indexes" (fa7fb66). The SQL tests below ran after that commit landed, and I checked the SQL files had not changed again.
+
+**Verdict: no blocking bug, no new bug. BUG-1 is CLOSED.** Ready for the security re-check.
+
+| Command | Result |
+|---|---|
+| `npm test` | **303 tests, 303 pass, 0 fail, 0 todo** (was 270 with 1 todo). |
+| `node tests/e2e/frontend-smoke.mjs` | 97 PASS, 0 FAIL, "ALL SMOKE CHECKS PASSED" (was 95; adds N14 and N9 checks). |
+| `bash scripts/secret-scan.sh` | `secret-scan: clean` |
+| SQL on throwaway PostgreSQL 16 (initdb as `postgres` outside `/tmp/claude-*`, stub, `01`, `02`, `03`, then re-run of 01-03 with no errors) | `rls_01` 40 ok, `rls_02` 69 ok, `rls_03` 57 ok, `rls_04` 52 ok, `rls_05` 24 ok, `rls_06` 4 ok, new-since-v1 `rls_07` 72 ok. **318 checks, 0 FAIL.** Server stopped and data directory deleted. |
+
+### What I re-checked
+
+| Item | Result | Evidence |
+|---|---|---|
+| BUG-1 (cap race) | CLOSED | The `todo` is now a real test, `tests/functions/qa-v1-gaps.test.mjs` "two people taking the 10th seat ...": at most 10 active travelers, the loser gets 409 `trip_full`. Database side: `rls_07` checks trigger `guard_trip_capacity` (SQLSTATE `GT010`). Caveat: the function test uses the fake repo, which emulates the trigger. The real concurrency proof is the SQL trigger test (row lock), and live check 3. |
+| AC-DB-39 | PASS, strengthened | Existing tests plus a new one: past decide-by, the organizer cannot approve a filtered option, an option from another decision or a missing option (4xx, decision stays `voting`), a legal pick is logged once, a second call is 409, travelers get 403, and refreshes never approve anything. |
+| Charter lock and refresh (C3) | PASS | `trip-charter.test.mjs`: auto-lock only when the deadline passed, one winner and a commitment date exist; never after a manual close or tie; simultaneous refreshes close and lock exactly once with one log entry. |
+| Rate limits, 429 plus `Retry-After` | PASS | Chat 30/hour (`agent.test.mjs`, header 1800), hourly/daily/global caps and N19 fail closed, join 10/hour (N11), geocode 60/hour (N12), cache-miss weather fetch. No Claude or upstream call is made once limited. `rls_07`: caps, pending rows, null or negative caps raise, service role only. Daily and global caps count only Claude tasks (the new DB change): `rls_07` passes against it. |
+| `trip_full` | PASS | `trip-setup.test.mjs` 409 `trip_full`; `join.js` shows "This trip is full (10 travelers)."; the join attempt still takes a rate-limit row. |
+| Join flow with stored invite code (N14) | PASS (stubs) | E2E: signed-out visit to `#/join/CODE` redirects to a sign-in URL with no code, and the code sits in `sessionStorage`. New `tests/unit/qa-invite-storage.test.mjs` (4 tests): found for under 1 hour and gone at exactly 1 hour, new tab finds it via `localStorage`, clearing removes both copies, garbage or non-string values ignored, blocked storage does not throw, `signInUrl` never contains the code. The real magic-link round trip stays post-deploy check 1. |
+| N9 copy | PASS | `frontend-static` test and E2E "preferences: N9 small-group ..." find "In small groups, others may be able to guess roughly whether an option fits your budget from what gets filtered out." next to "Only you and the trip agents can see this." |
+| N8 budget facts | PASS | Agent prompts carry facts, not ceiling numbers; `assertNoCeilings` still wraps every response; `no-ceiling-leaks` scanner green. |
+
+### Tests added in this re-test (tests only)
+
+| File | Added |
+|---|---|
+| `tests/unit/qa-invite-storage.test.mjs` | 4 tests on the pending invite code in browser storage (N14), run with fake storages |
+| `tests/functions/qa-v1-gaps.test.mjs` | 1 test: AC-DB-39 overdue organizer decision rejects filtered, foreign and missing options |
+
+### Updated tallies
+
+AC tally unchanged: **PASS 164, PARTIAL 24, NOT TESTABLE HERE 1, FAIL 0** of 189. AC-TR-9 is now fully covered (sequential and concurrent), AC-DB-39 is stronger, the AC-TR-5 and AC-AU-2/11 gaps (real magic link) remain post-deploy checks.
+
+### Bugs and observations
+
+- BUG-1: CLOSED (see below).
+- New bugs: none.
+- OBS-6 (non-blocking, owner frontend-developer): `join.js` calls `clearPendingInvite()` before the `join_trip` request (line 29). If the request fails with a network error, the stored code is gone and the traveler must retype or reopen the link. Low impact. Clear it only after success or a definite refusal.
+- OBS-7: the pending invite code lives in `localStorage` for up to 1 hour (by design, N14), so on a shared computer it can be read by the next user in that window. It is cleared on use. Hana may want to accept this explicitly.
+
+---
+
+## Original v1 pass (before fixes)
+
 ## Verdict
 
 **No blocking bug found.** One non-blocking bug (BUG-1, the 10-traveler cap is not atomic). v1 is ready for security review and deploy once the post-deploy checks below are run. 164 of 189 ACs PASS in the container, 24 are PARTIAL (built, but only part is tested, or the rest needs a live service), 1 is NOT TESTABLE HERE, 0 FAIL.
@@ -286,7 +334,7 @@ Totals: PASS 164, PARTIAL 24, NOT TESTABLE HERE 1, FAIL 0, out of 189.
 
 | ID | Title | Severity | Owner |
 |---|---|---|---|
-| BUG-1 | The 10-traveler cap can be exceeded by two simultaneous joins | non-blocking | backend-developer (Rosa), with database-engineer (Kofi) for the guard |
+| BUG-1 | The 10-traveler cap can be exceeded by two simultaneous joins | non-blocking | **CLOSED** after fix (trigger `guard_trip_capacity`, 409 `trip_full`, real test) |
 
 ### BUG-1 Two people taking the last seat at the same moment both get in
 - Steps: seed a trip with 9 active travelers. Two new signed-in users with display names call `join_trip` with the valid code at the same moment (`Promise.all`). See `tests/functions/qa-v1-gaps.test.mjs`, the test marked `todo`.
