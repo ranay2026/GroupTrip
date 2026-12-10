@@ -52,8 +52,8 @@ export function normalizeCode(raw) {
 /**
  * Appends a log row unless a matching one exists (retries after a failed write must not duplicate it).
  * `same(existingRow)` narrows the match (for example the same round). A unique-index conflict (23505) also counts as "exists".
- * decision_log is append-only, so this is check-then-insert: two simultaneous first writers can still both insert
- * (a partial unique index would close that; see the hand-off).
+ * decision_log is append-only, so this is check-then-insert: two simultaneous first writers could both pass the check,
+ * (partial unique indexes on decision_log close that race; a 23505 counts as "exists").
  */
 export async function logOnce(repo, row, same = () => true) {
   const existing = await repo.listLogs(row.trip_id, row.kind, row.decision_id);

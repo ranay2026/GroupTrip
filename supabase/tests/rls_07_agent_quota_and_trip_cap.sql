@@ -307,6 +307,41 @@ set local role service_role;
 select rls_test.expect_value('a call from 2 hours ago does not count against the hourly cap', $q$select (public.agent_quota_take('10000000-0000-4000-8000-000000000002',null,'chat',1,50,50)->>'allowed')$q$, 'true');
 reset role;
 
+-- ===================== non-Claude tasks and the daily/global caps =====================
+reset role;
+delete from public.agent_calls;
+do $$ begin perform set_config('request.jwt.claims', '{"role":"service_role"}', true); end $$;
+set local role service_role;
+-- fill the daily cap (2) and global cap (3) with Claude tasks
+select rls_test.expect_value('claude take 1', $q$select (public.agent_quota_take('10000000-0000-4000-8000-000000000001',null,'advocate_argue',50,2,3)->>'allowed')$q$, 'true');
+select rls_test.expect_value('claude take 2', $q$select (public.agent_quota_take('10000000-0000-4000-8000-000000000001',null,'advocate_argue',50,2,3)->>'allowed')$q$, 'true');
+select rls_test.expect_value('claude daily cap now hit', $q$select (public.agent_quota_take('10000000-0000-4000-8000-000000000001',null,'advocate_argue',50,2,3)->>'reason')$q$, 'daily_cap');
+-- non-Claude tasks are still allowed, get a row, and report null remaining
+select rls_test.expect_value('join allowed past a full daily cap', $q$select (public.agent_quota_take('10000000-0000-4000-8000-000000000001',null,'join',50,2,3)->>'allowed')$q$, 'true');
+select rls_test.expect_value('weather_geocode allowed', $q$select (public.agent_quota_take('10000000-0000-4000-8000-000000000001',null,'weather_geocode',50,2,3)->>'allowed')$q$, 'true');
+select rls_test.expect_value('weather_fetch allowed', $q$select (public.agent_quota_take('10000000-0000-4000-8000-000000000001',null,'weather_fetch',50,2,3)->>'allowed')$q$, 'true');
+select rls_test.expect_value('panel_start allowed, remaining null', $q$select coalesce(r->'remaining'->>'daily','null') || coalesce(r->'remaining'->>'global','null') from (select public.agent_quota_take('10000000-0000-4000-8000-000000000001',null,'panel_start',50,2,3) r) x$q$, 'nullnull');
+select rls_test.expect_value('call id is returned for non-Claude tasks', $q$select (public.agent_quota_take('10000000-0000-4000-8000-000000000001',null,'join',50,2,3)->>'callId') is not null$q$, 'true');
+select rls_test.expect_count('non-Claude rows were written to the ledger', $q$select 1 from public.agent_calls where task in ('join','weather_geocode','weather_fetch','panel_start')$q$, 5);
+-- ... and they did not consume the caps of other users or the global cap
+select rls_test.expect_value('another user still has global room (only 2 Claude rows counted)', $q$select (public.agent_quota_take('10000000-0000-4000-8000-000000000002',null,'advocate_argue',50,2,3)->'remaining'->>'global')$q$, '0');
+select rls_test.expect_value('global Claude cap now hit', $q$select (public.agent_quota_take('10000000-0000-4000-8000-000000000005',null,'advocate_argue',50,2,3)->>'reason')$q$, 'global_cap');
+select rls_test.expect_value('non-Claude task is not blocked by the global cap', $q$select (public.agent_quota_take('10000000-0000-4000-8000-000000000005',null,'join',50,2,3)->>'allowed')$q$, 'true');
+select rls_test.expect_error('null caps still raise for a non-Claude task', $q$select public.agent_quota_take('10000000-0000-4000-8000-000000000005',null,'join',null,2,3)$q$, array['22023']);
+select rls_test.expect_error('negative cap still raises for a non-Claude task', $q$select public.agent_quota_take('10000000-0000-4000-8000-000000000005',null,'weather_fetch',5,-1,3)$q$, array['22023']);
+reset role;
+
+-- ===================== decision_log: one entry per event (logOnce race) =====================
+-- the fixture already holds one charter_locked row per trip and decision 50..01 has no log rows
+select rls_test.expect_error('second charter_locked for a trip is refused (23505)', $q$insert into public.decision_log (trip_id, kind, entry) values ('20000000-0000-4000-8000-000000000001', 'charter_locked', '{"n":2}')$q$, array['23505']);
+insert into public.decision_log (trip_id, decision_id, kind, entry) values ('20000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', 'decision_approved', '{"round":1}');
+select rls_test.expect_error('second decision_approved for a decision is refused (23505)', $q$insert into public.decision_log (trip_id, decision_id, kind, entry) values ('20000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', 'decision_approved', '{"round":1}')$q$, array['23505']);
+select rls_test.expect_error('decision_skipped is once-only too', $q$insert into public.decision_log (trip_id, decision_id, kind, entry) values ('20000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', 'decision_skipped', '{"round":1}'), ('20000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', 'decision_skipped', '{"round":2}')$q$, array['23505']);
+insert into public.decision_log (trip_id, decision_id, kind, entry) values ('20000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', 'round_vetoed', '{"round":1,"vetoes":[]}');
+select rls_test.expect_error('same round vetoed twice is refused (23505)', $q$insert into public.decision_log (trip_id, decision_id, kind, entry) values ('20000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', 'round_vetoed', '{"round":1,"vetoes":[]}')$q$, array['23505']);
+select rls_test.expect_affected('a veto in the next round is allowed', $q$insert into public.decision_log (trip_id, decision_id, kind, entry) values ('20000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', 'round_vetoed', '{"round":2,"vetoes":[]}')$q$, 1);
+select rls_test.expect_affected('dates_outside_window may repeat', $q$insert into public.decision_log (trip_id, kind, entry) values ('20000000-0000-4000-8000-000000000001', 'dates_outside_window', '{"a":1}'), ('20000000-0000-4000-8000-000000000001', 'dates_outside_window', '{"a":2}')$q$, 2);
+
 -- ===================== trip size guard (BUG-1) =====================
 -- trip T has 3 active members (owner, member, newcomer) and 1 removed
 insert into public.trip_members (trip_id, user_id, display_name, role)

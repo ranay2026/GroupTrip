@@ -65,6 +65,9 @@
 --     checks the global cap before creating a visitor row (review N4).
 -- 13. agent_quota_take / agent_quota_finish: atomic per-user and global Claude quota under an
 --     advisory lock (review B2, N19). agent_calls.status gains 'pending'.
+--     Non-Claude tasks (join, weather_geocode, weather_fetch, panel_start) take a ledger row without
+--     touching the daily or global Claude caps. decision_log has partial unique indexes so a
+--     racing first writer gets 23505 (charter_locked, decision_approved/skipped, round_vetoed per round).
 -- 14. guard_trip_capacity trigger: max 10 active members per trip, SQLSTATE GT010 'trip_full' (QA BUG-1).
 -- =====================================================================
 
@@ -371,6 +374,13 @@ create table if not exists public.decision_log (
   created_at  timestamptz not null default now()
 );
 create index if not exists decision_log_trip_idx on public.decision_log (trip_id, created_at);
+-- One entry per event even when two requests race (the server treats 23505 as "already logged").
+create unique index if not exists decision_log_charter_once_uidx
+  on public.decision_log (trip_id, kind) where kind = 'charter_locked';
+create unique index if not exists decision_log_closed_once_uidx
+  on public.decision_log (decision_id, kind) where kind in ('decision_approved','decision_skipped');
+create unique index if not exists decision_log_veto_round_once_uidx
+  on public.decision_log (decision_id, kind, (entry->>'round')) where kind = 'round_vetoed';
 
 -- chat_messages: private chat and panel history (owner only)
 create table if not exists public.chat_messages (
@@ -764,8 +774,9 @@ $$;
 -- Atomic Claude quota (security review B2, N19). Service role only.
 -- One advisory lock serializes every take, so parallel requests cannot all pass a
 -- check-then-act race. Counts the user's agent_calls in the last hour (chat family only,
--- and only when p_task is in the chat family) and since 00:00 UTC (all tasks), plus the
--- global count since 00:00 UTC. 'pending' rows count while they are younger than 5 minutes.
+-- and only when p_task is in the chat family) and since 00:00 UTC (Claude tasks), plus the
+-- global Claude count since 00:00 UTC. The non-Claude tasks join, weather_geocode, weather_fetch
+-- and panel_start only get a ledger row: no daily or global cap is applied or consumed. 'pending' rows count while they are younger than 5 minutes.
 -- A pending row older than that is a crashed or timed-out call: it is closed as 'timeout'
 -- (it may have cost money, so it keeps counting as a normal row until it ages out of the window).
 -- ---------------------------------------------------------------------
@@ -782,7 +793,11 @@ declare
   v_now      timestamptz := now();
   v_day      timestamptz := date_trunc('day', v_now at time zone 'utc') at time zone 'utc';
   v_chat     text[] := array['chat','panel_reply','panel_summary'];
+  -- not Claude calls: they get a ledger row (the server counts them per hour itself) but never
+  -- use up, or are blocked by, the daily and global Claude caps
+  v_other    text[] := array['join','weather_geocode','weather_fetch','panel_start'];
   v_is_chat  boolean;
+  v_is_other boolean;
   v_hourly   int;
   v_daily    int;
   v_global   int;
@@ -806,10 +821,21 @@ begin
   update public.agent_calls set status = 'timeout'
     where status = 'pending' and created_at < v_now - interval '5 minutes';
 
-  v_is_chat := p_task = any (v_chat);
+  v_is_chat  := p_task = any (v_chat);
+  v_is_other := p_task = any (v_other);
 
-  select count(*) into v_global from public.agent_calls where created_at >= v_day;
-  select count(*) into v_daily  from public.agent_calls where user_id = p_user_id and created_at >= v_day;
+  if v_is_other then
+    insert into public.agent_calls (user_id, trip_id, task, status)
+      values (p_user_id, p_trip_id, p_task, 'pending')
+      returning id into v_id;
+    return jsonb_build_object('allowed', true, 'callId', v_id,
+      'remaining', jsonb_build_object('hourly', null, 'daily', null, 'global', null));
+  end if;
+
+  select count(*) into v_global from public.agent_calls
+    where created_at >= v_day and task <> all (v_other);
+  select count(*) into v_daily  from public.agent_calls
+    where user_id = p_user_id and created_at >= v_day and task <> all (v_other);
   select count(*), min(created_at) into v_hourly, v_oldest
     from public.agent_calls
     where user_id = p_user_id and task = any (v_chat) and created_at >= v_now - interval '1 hour';

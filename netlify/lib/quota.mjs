@@ -59,7 +59,7 @@ export async function finishQuota(deps, quota, status, usage = null) {
  *  2. count this user's rows for `task` in the last hour, including the new one,
  *  3. over `perHour`: the row is closed as 'refusal' (it still counts, so hammering extends the wait) and the caller gets 429.
  * Because every row is inserted before it is counted, at most `perHour` requests in any window can pass, even when parallel.
- * Cost: these rows also count toward the user's daily cap and the global cap.
+ * Cost: none against Claude budgets. The SQL function exempts these non-Claude tasks from the daily and global caps.
  */
 export async function takeHourly(deps, { userId, tripId = null, task, perHour }) {
   const quota = await takeQuota(deps, { userId, tripId, task });
