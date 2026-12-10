@@ -444,7 +444,7 @@ Acceptance criteria:
 - AC-OP-1 (negative): Given the repo and built `public/` files, When scanned for key patterns (Anthropic key prefixes, Supabase service key patterns, JWT-like long tokens), Then there are zero matches.
 - AC-OP-2: Given the app needs the Supabase URL and anon key in the browser, When the page loads, Then they come from `/api/config` (server-provided), and the config function never returns `ANTHROPIC_API_KEY` or the service-role/secret key.
 - AC-OP-3 (negative): Given the browser makes network requests during a full demo and a full logged-in session, When all requests are inspected, Then none go to api.anthropic.com, and no response contains a key.
-- AC-OP-4: Given `.env.example` exists, When read, Then it lists variable names only (`ANTHROPIC_API_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, plus demo cap settings) and no values.
+- AC-OP-4: Given `.env.example` exists, When read, Then it lists variable names only (`ANTHROPIC_API_KEY`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, plus demo cap settings) and no values.
 Privacy check: logs never include keys, tokens, emails, ceilings, or message bodies.
 Out of scope: key rotation tooling.
 

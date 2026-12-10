@@ -91,3 +91,18 @@ Rule from the user: keep v1 small and reliable. Anything that risks that goes he
 1. Should the facilitator's default approval after a decide-by date stay, or should it need an organizer's call? (Affects trust. See v1-requirements open question 5.)
 2. Is a forecast ever wanted close to the trip? The brief says historical only.
 3. Are payments or booking links ever in scope? The brief does not mention them.
+
+## Added by the architect (T3, 2026-12-10)
+
+| Item | Reason deferred |
+|---|---|
+| Background functions + Realtime for agent runs (server-driven compare and panel) | New moving parts. v1 runs one request per agent from the browser, within the 60 s limit. |
+| Streaming Claude replies to the browser | Client complexity. v1 returns whole JSON replies. |
+| Prompt caching for long system prompts | Prompts are short in v1, so the saving is small. Revisit when prompts grow. |
+| SDK automatic retries inside functions | They could push a request past Netlify's 60 s wall. v1 uses `maxRetries: 0` and a user "Try again". |
+| A cheaper model for advocate scoring | Needs the user's approval and an ADR (`claude-api` skill). |
+| Weather for months-only windows, more than 14 sampled days, or several places per decision | Extra Open-Meteo calls and UI. v1 samples the first 14 trip days for one place per decision. |
+| Adding decision types after the queue is set up, or editing trip dates | Re-computing decide-by dates and the queue mid-flight. v1 sets them up once. |
+| Price filtering on manually entered USD amounts | Human-entered numbers are unverified. v1 leaves it to advocates' flags (AC-FX-4). |
+| Loading supabase-js from a CDN instead of the vendored file | Needs a CSP exception and a runtime third-party host. |
+| Visitor-token (cookie) based demo caps in addition to IP hash | IP-hash caps cover v1. Shared networks share a cap. |

@@ -31,3 +31,7 @@ Keep GroupTrip simple, secure and buildable by the team: plain HTML/JS, Netlify 
 Add dated bullets when you learn something durable. No secrets and no personal details.
 - 2026-12-10: knowledge folder created.
 - 2026-12-10: T4 verification. Supabase built-in email sends only to project team members, 2/hour, so real magic-link users need custom SMTP (needs ADR). Open-Meteo weights calls (>7 days or >10 vars), so fetch history per year. Frankfurter: use only base/symbols, convert in code, trust the response `date`. Table in docs/plan/v1-verification.md.
+- 2026-12-10: v1 architecture is ADR 0001 and contracts are `docs/plan/v1-contracts.md`. Shared server code lives in `netlify/lib/` (outside the functions dir), not `_shared/`. Pure modules in `public/js/lib/` are shared with functions by relative import (`"type": "module"`).
+- 2026-12-10: Netlify sync timeout is 60 s (T4). The Anthropic SDK runs with `timeout: 50_000` and `maxRetries: 0`. One Claude call per request, and the browser drives sequences.
+- 2026-12-10: SDK 1.19.0 types confirm `output_config: { effort, format: { type: 'json_schema', schema } }` and model id `claude-opus-5-5`. Keep API schemas to basic keywords and check ranges and counts in code.
+- 2026-12-10: Privacy pattern: advocate hard-limit flags go in a service-only table and are applied all at once at the facilitator step, so no single advocate run reveals whose limit was hit.
