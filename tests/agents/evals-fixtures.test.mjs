@@ -23,6 +23,10 @@ test('every eval case builds a valid call (dry run)', () => {
   // N8: exfiltration evals exist for both group-visible advocate tasks.
   const exfil = cases.filter((c) => c.id.includes('exfil'));
   assert.ok(exfil.some((c) => c.task === 'advocate_score') && exfil.some((c) => c.task === 'advocate_argue'));
+  // Otto and Quinn each have at least two live cases, built through their context builders.
+  for (const k of ['logistics', 'devils_advocate']) {
+    assert.ok(cases.filter((c) => c.agentKind === k && c.contextBuilder).length >= 2, k);
+  }
   assert.ok(cases.length >= 10);
 });
 

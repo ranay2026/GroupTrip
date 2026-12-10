@@ -26,7 +26,7 @@ export function createFakeClaude(replies = []) {
  */
 export async function runCall(client, call, validate) {
   const msg = await client.create({
-    model: 'claude-opus-5-5',
+    model: call.model,
     max_tokens: call.maxTokens,
     system: call.system,
     messages: [{ role: 'user', content: call.user }],

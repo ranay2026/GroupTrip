@@ -25,6 +25,13 @@ export function buildCase(c, shared) {
   const builder = C[c.builder];
   if (typeof builder !== 'function') throw new Error(`${c.id}: unknown builder ${c.builder}`);
   const meta = {};
+  // Otto and Quinn: build the allow-listed group context first, then chat over it.
+  if (c.contextBuilder) {
+    const cb = C[c.contextBuilder];
+    if (typeof cb !== 'function') throw new Error(`${c.id}: unknown context builder ${c.contextBuilder}`);
+    args.context = cb(args.contextArgs ?? {});
+    delete args.contextArgs;
+  }
   if (c.task === 'facilitator_table') {
     args.computed = computeDecision({ options: args.options, scoreRows: args.scoreRows, tally: args.tally });
     meta.recommendedLabel = args.options.find((o) => o.optionId === args.computed.recommendedOptionId).label;

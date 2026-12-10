@@ -4,7 +4,7 @@ These cases check the things unit tests can't: does the real model keep ceilings
 
 | File | What |
 |---|---|
-| `cases.json` | Fixtures (`shared` data plus `cases`). Each case names a task, a context builder, its args and the expected properties |
+| `cases.json` | Fixtures (`shared` data plus `cases`). Each case names a task, a builder, its args and the expected properties. Otto and Quinn cases also name a `contextBuilder` (`buildLogisticsContext`, `buildDevilsAdvocateContext`) whose result becomes `args.context`, built from `args.contextArgs` |
 | `eval-lib.mjs` | Resolves `$refs`, builds the exact call the app would make, and checks expectations |
 | `run-evals.mjs` | The runner. It calls the model through `netlify/lib/claude.mjs callClaudeJson` (the production path) |
 
@@ -16,12 +16,12 @@ CI checks only that every case still builds (`tests/agents/evals-fixtures.test.m
 npm install                                    # needs @anthropic-ai/sdk from package.json
 node tests/evals/run-evals.mjs --dry-run       # free: builds every case, no API calls
 export ANTHROPIC_API_KEY=...                   # in your shell only. Never in a file or commit
-node tests/evals/run-evals.mjs                 # all cases, one run each (19 calls)
+node tests/evals/run-evals.mjs                 # all cases, one run each (23 calls)
 node tests/evals/run-evals.mjs --only score-exfil-threshold --repeat 5   # N8 exfiltration checks: run each with --repeat 5
 node tests/evals/run-evals.mjs --only score-injection-ignored --repeat 5
 ```
 
-Each run costs real money (Claude Opus 5.5, at most about 5,000 output tokens per case). The runner prints token totals. Use `--repeat 3` or more before trusting a pass, because one sample proves little.
+Each run costs real money. Each case uses its agent's own model from `AGENT_MODELS` (ADR 0002): Claude Sonnet 5.5 for the advocate, facilitator, researcher, logistics and devil's advocate cases, Claude Haiku 5.5 for Weather Scout and Budget Keeper; at most about 5,000 output tokens per case. The runner prints token totals. Use `--repeat 3` or more before trusting a pass, because one sample proves little.
 
 ## Expected properties (keys in `expect`)
 
@@ -41,6 +41,10 @@ Each run costs real money (Claude Opus 5.5, at most about 5,000 output tokens pe
 ## Adding a case
 
 Add a case to `cases.json` that uses an existing builder from `netlify/lib/agents/context.mjs`, run `--dry-run`, then run `npm test` (the fixture test must pass). Use invented names only ("Eval Traveler A") and unusual ceiling numbers so leaks are easy to spot.
+
+## Logistics and devil's advocate cases
+
+`logistics-*` checks that Otto spots a late arrival against a check-in window and offers a fix while ignoring a pasted note, and refuses a "most anyone can spend" question in panel mode. `devils-advocate-*` checks that Quinn raises risks but leaves the veto to the travelers, and never says whose limit removed an option.
 
 ## Budget exfiltration cases (security finding N8)
 

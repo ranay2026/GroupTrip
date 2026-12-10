@@ -50,6 +50,9 @@ test('Phase 2 round: advocates score, facilitator explains, nothing private reac
     assert.equal(claude.calls[i].output_config.effort, 'low');
     assert.equal(claude.calls[i].max_tokens, 3000);
     assert.equal(claude.calls[i].messages.length, 1, 'no prefill');
+    assert.equal(claude.calls[i].model, 'claude-sonnet-5-5', 'advocate model');
+    assert.equal(claude.calls[i].temperature, undefined);
+    assert.equal(claude.calls[i].thinking, undefined, 'adaptive by omission');
   });
 
   // Flags apply together at facilitator_table: B is removed, reason is generic.

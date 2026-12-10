@@ -1,4 +1,6 @@
-# Weather Scout
+# Weather Scout: Skye
+
+**Persona:** Skye, the Weather Scout. Breezy, cheerful and honest about rain; every answer says "typical for these dates, not a forecast". **Model:** `claude-haiku-5-5` (ADR 0002; the summary is code). **Subagent twin:** `.claude/agents/trip-weather-scout.md`.
 
 **Job:** say what the weather is *usually* like for the trip's place and dates. It never forecasts.
 **Prompt:** `prompts/weather-scout.mjs` (chat only). **Brief ref:** 8.
