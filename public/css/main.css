@@ -398,3 +398,6 @@ dialog form[method="dialog"] { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+.pasted { white-space: pre-wrap; margin: 0 0 var(--space-2); }
+.option-card h3 { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }

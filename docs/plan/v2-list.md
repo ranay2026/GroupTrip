@@ -110,3 +110,5 @@ Rule from the user: keep v1 small and reliable. Anything that risks that goes he
 ## Added during the v1 build (main session)
 - **Server-side refusal fallbacks for Claude calls.** Deferred. v1 shows a friendly "the agent declined" message instead. A fallback would answer with a different model than the one shown on the Agents page.
 - **Live eval runs and latency tuning.** Run `tests/evals/run-evals.mjs` against the real model after the first deploy, and tune `effort` in `netlify/lib/agents/tasks.mjs` if calls get close to Netlify's 60 s limit.
+- **Stronger budget privacy against "probing".** (Security finding N3, accepted risk for v1.) Brief decision 6 requires hard-limit filtering. Someone who pastes many options at different prices could narrow down another traveler's ceiling from which options get filtered out, mainly in a two-person trip. v1 limits this with the 2–3 options per round rule. v2 could add noise or minimum group sizes, but that would change the brief.
+- **Supabase settings to keep off** (finding N5): no tables in the Realtime publication, and PostgREST query plans disabled. These are listed in the deploy guide.

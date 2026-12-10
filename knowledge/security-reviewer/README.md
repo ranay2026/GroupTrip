@@ -30,3 +30,7 @@ Keep real trip data private and the public repo clean: no secrets, no personal d
 ## Notes log
 Add dated bullets when you learn something durable. No secrets and no personal details.
 - 2026-12-10: knowledge folder created.
+- 2026-12-10: `alter default privileges in schema public revoke … from anon` does NOT remove the built-in EXECUTE-to-PUBLIC on new functions; need the global `alter default privileges revoke execute on functions from public`. Also check sequences separately.
+- 2026-12-10: Always test SQL "caps"/limits with NULL inputs: `x >= null` is null and silently fails open in plpgsql `if`.
+- 2026-12-10: `pg_trigger_depth() > 1` exemptions apply to every FK cascade, not just the one intended. Check all cascading FKs into append-only tables.
+- 2026-12-10: Hard-limit "filtered" flags are a yes/no oracle on the minimum ceiling when the prober picks prices (worst in 2-person trips). Accepted residual, see docs/security/2026-12-10-v1-database.md N3.
