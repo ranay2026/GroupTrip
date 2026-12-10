@@ -1,0 +1,93 @@
+# GroupTrip v2 list
+
+Owner: product-manager (Marisol) · Date: 2026-12-10
+Rule from the user: keep v1 small and reliable. Anything that risks that goes here, with a one-line reason. Moving an item into v1 needs the orchestrator and, where it touches the brief, the user.
+
+## Realtime and notifications
+
+| Item | Reason deferred |
+|---|---|
+| Realtime updates (live votes, live presence) | Adds a moving part and failure modes. Polling is enough for a group deciding over days. |
+| Email, SMS or push reminders (48h and 24h before decide-by) | Needs an email service and sender setup. v1 sends only the Supabase magic-link email. |
+| Emailed invitations to specific addresses | Needs email sending beyond the magic link. v1 uses a shareable link or code. |
+| Nudges to travelers who have not voted | Depends on notifications. v1 shows "waiting on" lists instead. |
+
+## Voting and charter
+
+| Item | Reason deferred |
+|---|---|
+| Fist-to-five confirmation before locking the charter | Extra step and rules. v1 uses approval vote plus "I'm in" confirmation. |
+| One revision round when a "fist" is shown | Depends on fist-to-five. |
+| Unlock or edit a locked charter (amendments) | Needs versioning and re-voting rules. v1 locks for good. |
+| Late joiners after the charter locks | Needs re-agreement rules. v1 blocks joining after lock. |
+| Ranked-choice, dot or weighted voting | More to explain and test. Approval vote is simple and reliable. |
+| More than one organizer, or transferring organizer | Needs role management. v1 has one organizer. |
+| Silence counts as acceptance with automatic nudges | Complex edge cases. v1 shows "no response" and treats it as abstaining. |
+| Trip groups larger than 10 | Slows agent runs and raises cost. |
+
+## Decision board
+
+| Item | Reason deferred |
+|---|---|
+| Several decisions active at once | Brief says one at a time, and parallel work adds state bugs. |
+| Drag-and-drop queue reordering and custom lead times | UI risk. v1 uses the booking-window defaults. |
+| Scraping or auto-importing listings from URLs | Fragile, legal and security risk, and prompt-injection surface. v1 stores pasted text and URLs as plain data. |
+| Uploading screenshots or files as options | Needs storage, scanning and image handling. |
+| Price tracking and alerts | Needs scheduled jobs and more upstream calls. |
+| Editing an option after compare has started | Invalidates saved scores. |
+| Veto limits beyond one per decision, appeal rounds | More rules than a first release needs. |
+| Export of the decision log (PDF or CSV) | Nice to have. |
+| Search across decisions | Nice to have. |
+| Splitting costs and who owes whom | Money handling, reconciliation and trust issues. |
+| Soft budget warnings or "fits / doesn't fit" per traveler | Risks leaking ceilings by inference. |
+| Per-category ceilings (flights, lodging, food) | Complicates the private-budget model. |
+
+## Money and booking
+
+| Item | Reason deferred |
+|---|---|
+| Payments, deposits, booking or reserving anything | Money movement and liability. Not in the brief. |
+| Affiliate links or live inventory and price lookups | Needs partner APIs and terms. |
+| Multi-currency beyond Frankfurter coverage | Needs another data source. v1 shows those prices unconverted with a note. |
+| Historical or payment-time rates, card fees, taxes | Beyond the "reference rate" promise. |
+| Rate alerts | Needs scheduled jobs. |
+
+## Agents and AI
+
+| Item | Reason deferred |
+|---|---|
+| Streaming replies | More client complexity. |
+| Agents debating each other live | More calls per request, timeout and cost risk. |
+| Agent long-term memory beyond the last 20 chat messages | Privacy and cost risks. |
+| Whole panel for demo visitors | Multiplies cost for anonymous users. |
+| CAPTCHA or bot challenge for demo chat | Needs a third-party service. v1 uses server-side caps and canned replies. |
+| Custom agents or editing agent prompts in the UI | Prompt-injection and safety risk. |
+| Human edits to advocate or facilitator text | Breaks the audit trail. |
+| Background jobs and queues for long agent runs | New infrastructure. v1 runs one call per request instead. |
+| Live forecast weather close to the trip | Brief says historical only. A forecast would be a separate decision for the user. |
+| Weather charts, hourly views, multi-city comparison | UI scope. |
+| Multiple demo trips or a guided demo tour | Nice to have. |
+| An editable demo for visitors | Breaks "read-only" and the public-data safety rule. |
+
+## Platform and product
+
+| Item | Reason deferred |
+|---|---|
+| Mobile app (iOS or Android) | v1 is a responsive web app. |
+| Passwords or social login | Brief says magic link. |
+| Avatars and profile photos | Needs storage and moderation. |
+| Human chat between travelers | Moderation, notifications and realtime. |
+| Delete trip, delete account, data export | Needs careful data handling. Plan it after the first real use. |
+| Calendar (ICS) export | Nice to have. |
+| Localization and non-English UI | Content and test cost. |
+| Dark mode and theming | Nice to have. Contrast basics are in v1. |
+| Analytics and usage tracking | Privacy review needed. |
+| Custom SMTP integration inside the app | A user setup step documented in the README instead. |
+| Offline mode and installable app (PWA) | Caching and auth edge cases. |
+| Third-party security audit | After real users exist. |
+
+## Questions that need the user before any of this moves into v1
+
+1. Should the facilitator's default approval after a decide-by date stay, or should it need an organizer's call? (Affects trust. See v1-requirements open question 5.)
+2. Is a forecast ever wanted close to the trip? The brief says historical only.
+3. Are payments or booking links ever in scope? The brief does not mention them.
