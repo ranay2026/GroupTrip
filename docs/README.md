@@ -42,6 +42,10 @@ Research and decisions for GroupTrip, a group trip planning web app where a team
 | [agents/researcher.md](agents/researcher.md) | The researcher: role and rules |
 | [agents/weather-scout.md](agents/weather-scout.md) | The Weather Scout: role and rules (historical data, not forecasts) |
 | [agents/budget-keeper.md](agents/budget-keeper.md) | The Budget Keeper: role and rules (USD conversion and disclosure) |
+| [agents/logistics.md](agents/logistics.md) | Otto, Logistics: transfers, travel times, check-in/out, hotel changes |
+| [agents/devils-advocate.md](agents/devils-advocate.md) | Quinn, the Devil's Advocate: stress-tests big decisions and the recommendation |
+| [plan/trip-panel-spec.md](plan/trip-panel-spec.md) | Trip panel spec: names, voices, models, interfaces |
+| [adr/0002-in-app-models-per-agent.md](adr/0002-in-app-models-per-agent.md) | ADR 0002: in-app agents use Sonnet or Haiku per agent, no Opus |
 
 ### Deploy, security and QA
 
