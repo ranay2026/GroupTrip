@@ -107,3 +107,23 @@ test('N11: join attempts are limited to 10 per user per hour, then 429 with Retr
   h.setNow(Date.parse('2026-12-10T12:00:00Z') + 3_700_000);
   assert.equal((await t(a, { action: 'join_trip', code })).status, 200);
 });
+
+test('AC-DB-39 re-test: even past decide-by the organizer cannot approve a filtered option, an option from another decision or a missing one; the pick is logged once', async () => {
+  const { h, w, t } = await setup({ charterStatus: 'locked' });
+  const mk = (type, status) => h.repo.insertDecisions([{ trip_id: w.tripId, type, title: type, priority: 1, decide_by: '2026-12-01', urgent: false, status, round: 1 }]).then((r) => r[0]);
+  const d = await mk('hotel', 'voting');
+  const opt = (dec, label, extra = {}) => h.repo.insertOption({ decision_id: dec.id, trip_id: w.tripId, round: 1, label, title: label, price_amount: 500, price_currency: 'USD', price_basis: 'per_person', added_by_member_id: w.organizer.memberId, ...extra });
+  const ok = await opt(d, 'A');
+  const bad = await opt(d, 'B');
+  await h.repo.updateOption(bad.id, { filtered: true });
+  const other = await h.repo.insertDecisions([{ trip_id: w.tripId, type: 'rental_car', title: 'car', priority: 2, decide_by: '2027-01-01', urgent: false, status: 'queued', round: 1 }]).then((r) => r[0]);
+  const foreign = await opt(other, 'C');
+  for (const optionId of [bad.id, foreign.id, '00000000-0000-4000-8000-000000000000']) {
+    const r = await t(w.organizer, { action: 'organizer_decide', decisionId: d.id, optionId });
+    assert.ok(r.status >= 400 && r.status < 500, `${optionId} rejected (got ${r.status})`);
+    assert.equal((await h.repo.getDecision(d.id)).status, 'voting');
+  }
+  assert.equal((await t(w.organizer, { action: 'organizer_decide', decisionId: d.id, optionId: ok.id })).status, 200);
+  assert.equal(h.table('decision_log').filter((l) => /approved|decided/.test(l.kind) && l.decision_id === d.id).length, 1);
+  assert.equal((await t(w.organizer, { action: 'organizer_decide', decisionId: d.id, optionId: ok.id })).status, 409, 'second call is refused');
+});

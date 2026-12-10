@@ -17,6 +17,41 @@ Research and decisions for GroupTrip, a group trip planning web app where a team
 | [agent-brains.md](agent-brains.md) | Model choice and personality (name, voice, working style) for each agent |
 | [build-log.md](build-log.md) | Prompts given to the coding agent and what each produced |
 
+### Plans, design, architecture and decisions (v1)
+
+| File | What's in it |
+|---|---|
+| [plan/STATUS.md](plan/STATUS.md) | Live status of the build: what is done, what is next. Kept current by the orchestrator |
+| [plan/v1-plan.md](plan/v1-plan.md) | The v1 build plan: tasks, owners and order |
+| [plan/v1-requirements.md](plan/v1-requirements.md) | v1 scope: user stories and every acceptance criterion (AC), with IDs |
+| [plan/v1-contracts.md](plan/v1-contracts.md) | Build contracts: data shapes, API rules, agent output formats. The source of truth for the code |
+| [plan/v1-verification.md](plan/v1-verification.md) | Checks of the items marked ⚠️ in the research docs, against the real APIs and docs |
+| [plan/v2-list.md](plan/v2-list.md) | Deferred items, each with a one-line reason. Not in v1 |
+| [design/v1-ux.md](design/v1-ux.md) | v1 UX spec: flows, states and copy |
+| [adr/](adr/) | Architecture decision records. One file per decision. `0001-v1-architecture.md` is the v1 base |
+| [architecture.md](architecture.md) | Overview of how the pieces fit: pages, functions, Supabase, agents |
+
+### In-app agents
+
+| File | What's in it |
+|---|---|
+| [agents/README.md](agents/README.md) | Index of the in-app agents and how their contracts map to `plan/v1-contracts.md` |
+| [agents/advocate.md](agents/advocate.md) | The advocate (one per traveler): role and rules |
+| [agents/facilitator.md](agents/facilitator.md) | The facilitator: role and rules |
+| [agents/researcher.md](agents/researcher.md) | The researcher: role and rules |
+| [agents/weather-scout.md](agents/weather-scout.md) | The Weather Scout: role and rules (historical data, not forecasts) |
+| [agents/budget-keeper.md](agents/budget-keeper.md) | The Budget Keeper: role and rules (USD conversion and disclosure) |
+
+### Deploy, security and QA
+
+| File | What's in it |
+|---|---|
+| [../README.md](../README.md) | The front page and step-by-step deploy guide for non-developers |
+| [deploy.md](deploy.md) | Technical deploy reference: Supabase, Netlify, env var names, post-deploy smoke test |
+| [qa/v1-report.md](qa/v1-report.md) | v1 QA report: pass or fail for every acceptance criterion, bug list, post-deploy manual checks |
+| [security/2026-12-10-v1-app.md](security/2026-12-10-v1-app.md) | Security review of the whole v1 app: findings and fixes |
+| [security/2026-12-10-v1-database.md](security/2026-12-10-v1-database.md) | Security review of the v1 database: RLS, grants, functions |
+
 ## Research caveats
 
 - Research was done on 2026-12-10 through web search. This session's network policy blocked direct requests to open-meteo.com, frankfurter.dev, supabase.com, and docs.netlify.com, so API details come from search-result excerpts of the official docs plus prior knowledge. Each file marks unconfirmed details with ⚠️. **Verify those against the live docs before building on them.**
