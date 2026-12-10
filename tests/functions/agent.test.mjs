@@ -54,7 +54,7 @@ test('no token: 401 and no Claude call; non-member and missing trip: the same 40
   const s = await setup();
   const body = { task: 'advocate_argue', memberId: ids(s.w)[0] };
   assert.equal((await s.t(null, body)).status, 401);
-  assert.equal((await s.t({ token: 'definitely-not-valid-token' }, body)).status, 401);
+  assert.equal((await s.t({ token: 'bad' }, body)).status, 401);
   const outsider = await s.h.user();
   const a = await s.t(outsider, body);
   const b = await s.t(outsider, body, '30000000-0000-4000-8000-000000000009');

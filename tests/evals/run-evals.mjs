@@ -25,7 +25,7 @@ if (!dryRun) {
   }
   const claudeMod = await import('../../netlify/lib/claude.mjs');
   callClaudeJson = claudeMod.callClaudeJson;
-  deps = { claude: claudeMod.createClaudeClient({ ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY }) };
+  deps = { claude: claudeMod.createClaudeClient({ ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY }) };  // secret-scan:allow (reads the env var; no value in the repo)
 }
 
 let failed = 0;
