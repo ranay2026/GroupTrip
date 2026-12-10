@@ -253,6 +253,10 @@ async function visit(page, path, waitFor) {
   await page.waitForURL(/index\.html\?next=/, { timeout: 8000 });
   check(page.url().includes('next=%23%2Ftrips'), 'app signed out: redirected to sign-in with next');
   check((await text(page)).includes('Sign in to see your trips.'), 'app signed out: note');
+  await page.goto(`${base}/app.html#/join/ABCD2345`);
+  await page.waitForURL(/index\.html\?next=/, { timeout: 8000 });
+  check(!page.url().includes('ABCD2345') && page.url().includes('next=%23%2Fjoin'), 'N14: invite code not in the sign-in query string');
+  check(await page.evaluate(() => (sessionStorage.getItem('gt.pendingInvite') || '').includes('ABCD2345')), 'N14: code kept in storage for after sign-in');
   check(problems.length === 0, `app signed out: no console errors ${problems.join(' | ')}`);
   await context.close();
 }
@@ -278,6 +282,7 @@ async function visit(page, path, waitFor) {
   await page.waitForSelector('#f-ceiling');
   t = await text(page);
   check(t.includes('Only you and the trip agents can see this.'), 'preferences: exact privacy tag');
+  check(t.includes('others may be able to guess roughly whether an option fits your budget'), 'preferences: N9 small-group note');
   check((await page.inputValue('#f-ceiling')) === '1500', 'preferences: own ceiling loaded for its owner');
   await page.fill('#f-ceiling', '12x');
   await page.click('#save-btn');

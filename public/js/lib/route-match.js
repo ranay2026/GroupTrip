@@ -59,3 +59,16 @@ export function safeNext(value) {
   if (/[\s<>"'\\]/.test(value)) return null;
   return value;
 }
+
+/** '#/join/CODE' -> '#/join'. Invite codes must never travel in a URL that a server or auth log can see. */
+export function redactInvite(hash) {
+  if (typeof hash !== 'string') return hash;
+  return hash.replace(/^#\/join\/.*$/, '#/join');
+}
+
+/** The code part of '#/join/CODE', or null. */
+export function inviteFromHash(hash) {
+  if (typeof hash !== 'string') return null;
+  const m = /^#\/join\/([^/?#]+)$/.exec(hash);
+  return m ? m[1] : null;
+}

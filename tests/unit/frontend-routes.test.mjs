@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseHash, matchRoute, tripHref, safeNext } from '../../public/js/lib/route-match.js';
+import { parseHash, matchRoute, tripHref, safeNext, redactInvite, inviteFromHash } from '../../public/js/lib/route-match.js';
 import { safeUrl } from '../../public/js/lib/dom.js';
 import { RESOURCES, groupResources } from '../../public/js/lib/resources.js';
 import { agentCards, chatPrivacyNote } from '../../public/js/lib/agents-info.js';
@@ -71,4 +71,12 @@ test('agent cards: own advocate first, ceiling text is private, four group agent
   assert.ok(cards.every((c) => c.model === 'claude-opus-5-5'));
   assert.equal(agentCards(members, null).filter((c) => c.own).length, 0);
   assert.match(chatPrivacyNote(cards[1]), /won't share anyone's budget ceiling/);
+});
+
+test('N14: invite codes are redacted from URLs that servers see', () => {
+  assert.equal(redactInvite('#/join/ABCD-EFGH'), '#/join');
+  assert.equal(redactInvite('#/trips'), '#/trips');
+  assert.equal(inviteFromHash('#/join/ABCD-EFGH'), 'ABCD-EFGH');
+  assert.equal(inviteFromHash('#/join'), null);
+  assert.equal(inviteFromHash('#/trip/abc'), null);
 });

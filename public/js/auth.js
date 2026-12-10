@@ -1,6 +1,6 @@
 // Magic-link sign-in and session helpers. The session lives in supabase-js; we never store tokens ourselves.
 import { getSupabase } from './supabase.js';
-import { safeNext } from './lib/route-match.js';
+import { safeNext, redactInvite, inviteFromHash } from './lib/route-match.js';
 
 const RETURN_KEY = 'gt.returnTo';
 
@@ -19,6 +19,38 @@ export function saveReturnTo(hash) {
   const ok = safeNext(hash);
   if (ok) {
     try { sessionStorage.setItem(RETURN_KEY, ok); } catch { /* storage may be blocked */ }
+    const code = inviteFromHash(ok);
+    if (code) savePendingInvite(code);
+  }
+}
+
+// N14: the invite code is kept in web storage (never in a query string or emailRedirectTo) across the magic-link trip.
+// The link usually opens in a new tab, so it is mirrored in localStorage with a short expiry. Cleared after use.
+const INVITE_KEY = 'gt.pendingInvite';
+const INVITE_TTL_MS = 60 * 60 * 1000;
+
+export function savePendingInvite(code, now = Date.now()) {
+  const v = JSON.stringify({ code: String(code), at: now });
+  for (const s of ['sessionStorage', 'localStorage']) {
+    try { globalThis[s].setItem(INVITE_KEY, v); } catch { /* storage may be blocked */ }
+  }
+}
+
+export function peekPendingInvite(now = Date.now()) {
+  for (const s of ['sessionStorage', 'localStorage']) {
+    try {
+      const raw = globalThis[s].getItem(INVITE_KEY);
+      if (!raw) continue;
+      const v = JSON.parse(raw);
+      if (v && typeof v.code === 'string' && now - v.at < INVITE_TTL_MS) return v.code;
+    } catch { /* ignore bad value */ }
+  }
+  return null;
+}
+
+export function clearPendingInvite() {
+  for (const s of ['sessionStorage', 'localStorage']) {
+    try { globalThis[s].removeItem(INVITE_KEY); } catch { /* ignore */ }
   }
 }
 
@@ -34,7 +66,7 @@ export function takeReturnTo() {
 
 /** Where to send the visitor to sign in. Keeps the current hash as ?next=. */
 export function signInUrl(hash, extra = '') {
-  const next = safeNext(hash);
+  const next = redactInvite(safeNext(hash));
   const params = [];
   if (next) params.push(`next=${encodeURIComponent(next)}`);
   if (extra) params.push(extra);
@@ -53,8 +85,10 @@ export async function requireSession() {
 
 /** Returns { error } like supabase-js. emailRedirectTo follows contract section 11.1. */
 export async function sendMagicLink(email, returnHash) {
+  const code = inviteFromHash(safeNext(returnHash));
+  if (code) savePendingInvite(code);
   const sb = await getSupabase();
-  const hash = safeNext(returnHash) || '#/trips';
+  const hash = redactInvite(safeNext(returnHash)) || '#/trips';
   return sb.auth.signInWithOtp({
     email,
     options: { emailRedirectTo: `${window.location.origin}/app.html${hash}` },

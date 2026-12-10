@@ -138,7 +138,7 @@ export function render(root, ctx) {
     const nnField = el('div', { class: 'field' }, el('label', { for: 'f-nn' }, 'Non-negotiables'), nn,
       el('p', { class: 'help', id: 'nn-help' }, 'Things that must be true for you to go. One per line. Example: Needs step-free access.'));
 
-    const ceil = el('input', { type: 'text', inputmode: 'numeric', id: 'f-ceiling', name: 'ceiling', autocomplete: 'off', value: d.ceiling ?? '', 'aria-describedby': 'ceil-private ceil-help ceil-empty' });
+    const ceil = el('input', { type: 'text', inputmode: 'numeric', id: 'f-ceiling', name: 'ceiling', autocomplete: 'off', value: d.ceiling ?? '', 'aria-describedby': 'ceil-private ceil-help ceil-guess ceil-empty' });
     const ceilEmpty = el('p', { class: 'help', id: 'ceil-empty', hidden: ceil.value !== '' }, 'No ceiling given. The agents will assume you have no limit. Only you see this note.');
     ceil.addEventListener('input', () => { ceilEmpty.hidden = ceil.value.trim() !== ''; });
     const ceilCard = el('section', { class: 'card private', 'aria-labelledby': 'ceil-h' },
@@ -148,6 +148,7 @@ export function render(root, ctx) {
         el('div', { class: 'row' }, el('span', { 'aria-hidden': 'true' }, 'US$'), ceil),
         privacyTag('ceil-private'),
         el('p', { class: 'help', id: 'ceil-help' }, "Other travelers will never see this number. The agents use it to drop options that cost too much for anyone. The group only hears 'over at least one traveler's budget'."),
+        el('p', { class: 'help', id: 'ceil-guess' }, 'In small groups, others may be able to guess roughly whether an option fits your budget from what gets filtered out.'),
         ceilEmpty));
 
     const saveBtn = el('button', { type: 'submit', class: 'btn', id: 'save-btn' }, 'Save my preferences');

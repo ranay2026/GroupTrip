@@ -14,7 +14,7 @@ Make GroupTrip deploy safely and repeatably on Netlify + Supabase, with secrets 
 
 ## Key facts
 - Env vars are set in the Netlify UI with Functions scope. `netlify dev` pulls them locally after `netlify link`.
-- Redirect URLs for previews: `https://*--<site>.netlify.app/**`. Local: `http://localhost:8888/**`.
+- Production redirect allow-list = production URL only (+ optional `http://localhost:8888/**`). NEVER a deploy-preview wildcard (B3). Secrets (`ANTHROPIC_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `DEMO_SALT`) are Production-context only; fork previews need approval.
 - Scheduled functions use `config.schedule` (the daily FX refresh).
 
 ## Conventions
@@ -30,3 +30,4 @@ Make GroupTrip deploy safely and repeatably on Netlify + Supabase, with secrets 
 ## Notes log
 Add dated bullets when you learn something durable. No secrets and no personal details.
 - 2026-12-10: knowledge folder created.
+- 2026-12-10: B3/N5 applied to docs/deploy.md. Realtime publication stays empty; PostgREST plans stay off. Env names the code reads are only those in docs/deploy.md section 3 (plus SUPABASE_SECRET_KEY alias).

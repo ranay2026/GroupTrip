@@ -107,3 +107,18 @@ test('exact copy: ceiling privacy tag, disclosure source, "not a forecast"', () 
   assert.ok(weather.includes('Not a forecast.') && weather.includes('Weather data by Open-Meteo.com'));
   for (const f of js) assert.ok(!/forecast for your trip/i.test(readFileSync(f, 'utf8')), rel(f));
 });
+
+test('N9: ceiling form carries the small-group inference note', () => {
+  const prefs = readFileSync(join(PUBLIC, 'js/views/preferences.js'), 'utf8');
+  assert.ok(prefs.includes('In small groups, others may be able to guess roughly whether an option fits your budget from what gets filtered out.'));
+  assert.ok(prefs.includes('Only you and the trip agents can see this.'));
+});
+
+test('N14: invite code never goes into a query string or emailRedirectTo', () => {
+  const auth = readFileSync(join(PUBLIC, 'js/auth.js'), 'utf8');
+  assert.match(auth, /redactInvite\(safeNext\(returnHash\)\)/);
+  assert.match(auth, /const next = redactInvite\(safeNext\(hash\)\)/);
+  assert.match(auth, /clearPendingInvite/);
+  const joinSrc = readFileSync(join(PUBLIC, 'js/views/join.js'), 'utf8');
+  assert.match(joinSrc, /peekPendingInvite/);
+});

@@ -63,6 +63,9 @@
 --     decision that has log rows is refused; deleting the whole trip still works.
 -- 12. demo_chat_take raises 22023 on a null or negative cap (fails closed, review B1) and
 --     checks the global cap before creating a visitor row (review N4).
+-- 13. agent_quota_take / agent_quota_finish: atomic per-user and global Claude quota under an
+--     advisory lock (review B2, N19). agent_calls.status gains 'pending'.
+-- 14. guard_trip_capacity trigger: max 10 active members per trip, SQLSTATE GT010 'trip_full' (QA BUG-1).
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -390,12 +393,18 @@ create table if not exists public.agent_calls (
   user_id       uuid,
   trip_id       uuid,
   task          text not null,
-  status        text not null check (status in ('ok','refusal','invalid_output','timeout','upstream_error')),
+  status        text not null,
   input_tokens  integer check (input_tokens is null or input_tokens >= 0),
   output_tokens integer check (output_tokens is null or output_tokens >= 0),
   created_at    timestamptz not null default now()
 );
 create index if not exists agent_calls_user_idx on public.agent_calls (user_id, created_at);
+create index if not exists agent_calls_created_idx on public.agent_calls (created_at);
+-- 'pending' = a quota reservation taken by agent_quota_take before the Claude call (review B2).
+-- Idempotent: tables made by an older run get the widened list.
+alter table public.agent_calls drop constraint if exists agent_calls_status_check;
+alter table public.agent_calls add constraint agent_calls_status_check
+  check (status in ('pending','ok','refusal','invalid_output','timeout','upstream_error'));
 
 -- fx_rates: Frankfurter reference rates cached once a day (service only)
 create table if not exists public.fx_rates (
@@ -751,6 +760,152 @@ begin
 end;
 $$;
 
+-- ---------------------------------------------------------------------
+-- Atomic Claude quota (security review B2, N19). Service role only.
+-- One advisory lock serializes every take, so parallel requests cannot all pass a
+-- check-then-act race. Counts the user's agent_calls in the last hour (chat family only,
+-- and only when p_task is in the chat family) and since 00:00 UTC (all tasks), plus the
+-- global count since 00:00 UTC. 'pending' rows count while they are younger than 5 minutes.
+-- A pending row older than that is a crashed or timed-out call: it is closed as 'timeout'
+-- (it may have cost money, so it keeps counting as a normal row until it ages out of the window).
+-- ---------------------------------------------------------------------
+create or replace function public.agent_quota_take(
+  p_user_id uuid, p_trip_id uuid, p_task text,
+  p_hourly_cap int, p_daily_cap int, p_global_daily_cap int)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_now      timestamptz := now();
+  v_day      timestamptz := date_trunc('day', v_now at time zone 'utc') at time zone 'utc';
+  v_chat     text[] := array['chat','panel_reply','panel_summary'];
+  v_is_chat  boolean;
+  v_hourly   int;
+  v_daily    int;
+  v_global   int;
+  v_oldest   timestamptz;
+  v_retry    int := 0;
+  v_reason   text := null;
+  v_r        int;
+  v_id       bigint;
+begin
+  if p_user_id is null or p_task is null or p_task = '' or char_length(p_task) > 64 then
+    raise exception 'invalid argument' using errcode = '22023';
+  end if;
+  -- fail closed: a missing or invalid cap must never mean "no limit"
+  if p_hourly_cap is null or p_daily_cap is null or p_global_daily_cap is null
+     or p_hourly_cap < 0 or p_daily_cap < 0 or p_global_daily_cap < 0 then
+    raise exception 'invalid cap' using errcode = '22023';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended('agent_quota_take', 0));
+
+  update public.agent_calls set status = 'timeout'
+    where status = 'pending' and created_at < v_now - interval '5 minutes';
+
+  v_is_chat := p_task = any (v_chat);
+
+  select count(*) into v_global from public.agent_calls where created_at >= v_day;
+  select count(*) into v_daily  from public.agent_calls where user_id = p_user_id and created_at >= v_day;
+  select count(*), min(created_at) into v_hourly, v_oldest
+    from public.agent_calls
+    where user_id = p_user_id and task = any (v_chat) and created_at >= v_now - interval '1 hour';
+
+  -- report the cap with the longest wait when several are hit
+  if v_global >= p_global_daily_cap then
+    v_reason := 'global_cap';
+    v_retry := ceil(extract(epoch from (v_day + interval '1 day' - v_now)))::int;
+  end if;
+  if v_daily >= p_daily_cap then
+    v_r := ceil(extract(epoch from (v_day + interval '1 day' - v_now)))::int;
+    if v_reason is null or v_r > v_retry then v_reason := 'daily_cap'; v_retry := v_r; end if;
+  end if;
+  if v_is_chat and v_hourly >= p_hourly_cap then
+    v_r := case when v_oldest is null then 3600
+                else ceil(extract(epoch from (v_oldest + interval '1 hour' - v_now)))::int end;
+    if v_reason is null or v_r > v_retry then v_reason := 'hourly_cap'; v_retry := v_r; end if;
+  end if;
+
+  if v_reason is not null then
+    return jsonb_build_object('allowed', false, 'reason', v_reason,
+                              'retryAfterSeconds', greatest(1, v_retry));
+  end if;
+
+  insert into public.agent_calls (user_id, trip_id, task, status)
+    values (p_user_id, p_trip_id, p_task, 'pending')
+    returning id into v_id;
+
+  return jsonb_build_object(
+    'allowed', true,
+    'callId', v_id,
+    'remaining', jsonb_build_object(
+      'hourly', case when v_is_chat then p_hourly_cap - v_hourly - 1 else null end,
+      'daily',  p_daily_cap - v_daily - 1,
+      'global', p_global_daily_cap - v_global - 1));
+end;
+$$;
+
+-- Close a reservation. Only a 'pending' row can be finished, once.
+-- Returns true if a row was updated. Rows are never deleted: a failed call still costs.
+create or replace function public.agent_quota_finish(
+  p_call_id bigint, p_status text, p_input_tokens int default null, p_output_tokens int default null)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare n int;
+begin
+  if p_call_id is null or p_status is null
+     or p_status not in ('ok','refusal','invalid_output','timeout','upstream_error')
+     or coalesce(p_input_tokens, 0) < 0 or coalesce(p_output_tokens, 0) < 0 then
+    raise exception 'invalid argument' using errcode = '22023';
+  end if;
+  update public.agent_calls
+     set status = p_status, input_tokens = p_input_tokens, output_tokens = p_output_tokens
+   where id = p_call_id and status in ('pending','timeout');
+  get diagnostics n = row_count;
+  return n > 0;
+end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- Trip size guard (QA BUG-1): at most 10 active members per trip, enforced under a row lock
+-- on the trip so two simultaneous joins cannot both pass the server's count.
+-- Error: SQLSTATE 'GT010', message 'trip_full'.
+-- ---------------------------------------------------------------------
+create or replace function public.guard_trip_capacity()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare n int;
+begin
+  if new.removed_at is not null then
+    return new;
+  end if;
+  -- an already-active row that stays in the same trip changes nothing
+  if tg_op = 'UPDATE' and old.removed_at is null and old.trip_id = new.trip_id then
+    return new;
+  end if;
+  perform 1 from public.trips t where t.id = new.trip_id for update;
+  select count(*) into n from public.trip_members m
+    where m.trip_id = new.trip_id and m.removed_at is null and m.id <> new.id;
+  if n >= 10 then
+    raise exception 'trip_full' using errcode = 'GT010';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trip_members_capacity on public.trip_members;
+create trigger trip_members_capacity before insert or update on public.trip_members
+  for each row execute function public.guard_trip_capacity();
+
 -- Execute grants (revoke everything first, then grant exactly what is listed)
 revoke all on function public.is_trip_member(uuid)                  from public, anon, authenticated;
 revoke all on function public.is_demo_trip(uuid)                    from public, anon, authenticated;
@@ -759,6 +914,8 @@ revoke all on function public.owns_member(uuid, uuid)              from public, 
 revoke all on function public.decision_round_closed(uuid, smallint) from public, anon, authenticated;
 revoke all on function public.trip_tallies(uuid)                    from public, anon, authenticated;
 revoke all on function public.demo_chat_take(text, int, int)        from public, anon, authenticated;
+revoke all on function public.agent_quota_take(uuid, uuid, text, int, int, int) from public, anon, authenticated;
+revoke all on function public.agent_quota_finish(bigint, text, int, int)        from public, anon, authenticated;
 
 grant execute on function public.is_trip_member(uuid)                  to authenticated, service_role;
 grant execute on function public.is_demo_trip(uuid)                    to anon, authenticated, service_role;
@@ -767,11 +924,14 @@ grant execute on function public.owns_member(uuid, uuid)              to authent
 grant execute on function public.decision_round_closed(uuid, smallint) to authenticated, service_role;
 grant execute on function public.trip_tallies(uuid)                    to anon, authenticated, service_role;
 grant execute on function public.demo_chat_take(text, int, int)        to service_role;
+grant execute on function public.agent_quota_take(uuid, uuid, text, int, int, int) to service_role;
+grant execute on function public.agent_quota_finish(bigint, text, int, int)        to service_role;
 
 -- Trigger functions are never called directly by clients
 revoke all on function public.set_updated_at()            from public, anon, authenticated;
 revoke all on function public.guard_owner_keys()          from public, anon, authenticated;
 revoke all on function public.decision_log_append_only()  from public, anon, authenticated;
+revoke all on function public.guard_trip_capacity()       from public, anon, authenticated;
 -- text_array_ok() must stay executable by everyone (CHECK constraints call it as the inserting role).
 -- It is pure and reads no data. Granted explicitly because of the default-privilege change in section 4.
 grant execute on function public.text_array_ok(text[], int, int) to public, anon, authenticated, service_role;

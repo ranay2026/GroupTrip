@@ -107,7 +107,7 @@ Exact pins (the latest on npm as of 2026-12-10). No devDependencies. `node --tes
 
 | Name | Used by | Required | Notes |
 |---|---|---|---|
-| `ANTHROPIC_API_KEY` | agent, demo-chat | yes | Functions scope only. |
+| `ANTHROPIC_API_KEY` | agent, demo-chat | yes | Functions scope only, Production deploy context only (B3). |
 | `SUPABASE_URL` | all functions | yes | Also returned by `/api/config`. |
 | `SUPABASE_PUBLISHABLE_KEY` | config | yes | The only key that reaches the browser (via `/api/config`). Either a `sb_publishable_…` key or the legacy anon key. |
 | `SUPABASE_SERVICE_ROLE_KEY` | trip, agent, weather, fx, fx-refresh, demo-chat | yes | A `sb_secret_…` key or the legacy service_role key. Never returned or logged. |
@@ -765,7 +765,7 @@ Function responses are built from explicit field lists (no `select *` passthroug
 - `[build] publish = "public"`, no build command. `[functions] directory = "netlify/functions"`, `node_bundler = "esbuild"`.
 - **No redirects for `/api/*`.** Each function declares `export const config = { path: '/api/<name>' }` (fx-refresh declares `schedule` instead). Paths: `/api/config`, `/api/trip`, `/api/agent`, `/api/weather`, `/api/fx`, `/api/demo-chat`.
 - Headers for `/*`: `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`, plus `Referrer-Policy: strict-origin-when-cross-origin`, `X-Content-Type-Options: nosniff`, and `Strict-Transport-Security`. No inline scripts or styles anywhere in `public/`.
-- Supabase auth settings (README, T13): Site URL = production URL. Redirect URLs `https://<site>/**`, `https://*--<site>.netlify.app/**`, `http://localhost:8888/**`. **Custom SMTP is required** for real travelers (T4 R1, needs its own user-approved ADR).
+- Supabase auth settings (README, T13): Site URL = production URL. Redirect URLs (production project): `https://<site>/**` (and the custom domain if any), optionally `http://localhost:8888/**`. **No deploy-preview wildcard** (`https://*--<site>.netlify.app/**`), because on a public repo a pull-request preview could catch a sign-in code (security finding B3). Netlify: fork previews require approval, and `ANTHROPIC_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `DEMO_SALT` are scoped to the Production deploy context only. Keep Realtime and PostgREST query plans off (N5). **Custom SMTP is required** for real travelers (T4 R1, needs its own user-approved ADR).
 
 ---
 

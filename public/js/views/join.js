@@ -3,6 +3,7 @@ import { el, clear } from '../lib/dom.js';
 import { normalizeInviteCode, isPlausibleInviteCode, formatInviteCode } from '../lib/format.js';
 import { tripAction } from '../api.js';
 import { navigate } from '../router.js';
+import { peekPendingInvite, clearPendingInvite } from '../auth.js';
 import { toast } from '../page.js';
 
 const INVALID = 'That invite does not work. Ask your organizer for a new one.';
@@ -16,12 +17,16 @@ function messageFor(err) {
 }
 
 export function render(root, ctx) {
-  const fromLink = ctx.params && ctx.params.code ? normalizeInviteCode(ctx.params.code) : '';
+  const linkCode = ctx.params && ctx.params.code ? normalizeInviteCode(ctx.params.code) : '';
+  // After a magic-link sign-in the code is not in the URL (N14): pick it up from storage.
+  const pending = linkCode ? null : peekPendingInvite();
+  const fromLink = linkCode || (pending && isPlausibleInviteCode(pending) ? normalizeInviteCode(pending) : '');
   clear(root);
   const errorP = el('p', { class: 'error-text', id: 'join-error', role: 'alert', hidden: true });
 
   async function join(code, button) {
     errorP.hidden = true;
+    clearPendingInvite();
     button.disabled = true;
     const original = button.textContent;
     button.textContent = 'Checking invite...';
