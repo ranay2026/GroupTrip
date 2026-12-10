@@ -96,3 +96,10 @@ Research and decisions for GroupTrip, a group trip planning web app where a team
 ### Claude Code (build team)
 - https://code.claude.com/docs/en/sub-agents
 - https://code.claude.com/docs/en/skills
+
+### Also used by the app (Resources page)
+- Netlify scheduled functions: https://docs.netlify.com/build/functions/scheduled-functions/
+- Netlify file-based configuration (`netlify.toml`): https://docs.netlify.com/build/configure-builds/file-based-configuration/
+- Supabase JavaScript client reference: https://supabase.com/docs/reference/javascript/introduction
+- Guide for this project: https://claude.ai/artifact/NTCut33EUofio3qY7ZNCXQ
+- Project repository: https://github.com/ranay2026/GroupTrip
