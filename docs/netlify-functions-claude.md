@@ -28,9 +28,9 @@ export default async (req, context) => {
   // 3. Call Claude
   const { role, tripId, input } = await req.json();
   const msg = await client.messages.create({
-    model: 'claude-opus-5-5',            // default; other models only with user approval (see claude-api skill)
+    model: modelFor(agentKind),           // per-agent model from AGENT_MODELS (Sonnet 5.5 / Haiku 5.5, ADR 0002)
     max_tokens: 4000,
-    output_config: { effort: 'low' },    // Opus 5.5 defaults to medium; thinking is adaptive
+    output_config: { effort: 'low' },    // always explicit; thinking is adaptive (omitted)
     system: systemPromptFor(role),
     messages: [{ role: 'user', content: input }]
   });

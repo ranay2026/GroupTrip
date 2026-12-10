@@ -59,7 +59,7 @@ test('enums match public/js/lib/constants.js when it exists', async (t) => {
   if (C.VIBES) assert.deepEqual(S.VIBES, C.VIBES);
   if (C.TRIP_SHAPES) assert.deepEqual(S.TRIP_SHAPES, C.TRIP_SHAPES);
   if (C.BUDGET_BANDS) assert.deepEqual(S.BUDGET_BAND_CODES, C.BUDGET_BANDS.map((b) => b.code));
-  if (C.MODEL_ID) assert.equal(C.MODEL_ID, 'claude-opus-5-5');
+  if (C.AGENT_MODELS) for (const m of Object.values(C.AGENT_MODELS)) assert.match(m, /^claude-(sonnet|haiku)-5-5$/, 'no Opus inside the app');
 });
 
 test('task table matches the §7.1 effort / max_tokens / ceilings table', () => {
@@ -85,13 +85,14 @@ test('task table matches the §7.1 effort / max_tokens / ceilings table', () => 
 
 test('prepareCall returns exactly what callClaudeJson needs, with no thinking settings', () => {
   const call = prepareCall('advocate_score', { user: '<trip_context>\n{}\n</trip_context>', schemaOpts: { labels: ['A', 'B'] } });
-  assert.deepEqual(Object.keys(call).sort(), ['effort', 'maxTokens', 'schema', 'system', 'task', 'user']);
+  assert.deepEqual(Object.keys(call).sort(), ['effort', 'maxTokens', 'model', 'schema', 'system', 'task', 'user']);
   assert.equal(call.effort, 'low');
+  assert.equal(call.model, 'claude-sonnet-5-5');
   assert.ok(call.system.endsWith(SHARED_RULES));
-  assert.doesNotMatch(JSON.stringify(call), /budget_tokens|"disabled"|tool_choice/);
+  assert.doesNotMatch(JSON.stringify(call), /budget_tokens|"disabled"|tool_choice|temperature|thinking/);
 });
 
-test('per-key tasks need an agent kind; panel replies only from advocates and the researcher', () => {
+test('per-key tasks need an agent kind; panel replies only from advocates, researcher, logistics, devil\'s advocate', () => {
   assert.throws(() => prepareCall('chat', { user: 'x' }), /agentKind/);
   assert.ok(prepareCall('chat', { agentKind: 'weather_scout', user: 'x' }).system.includes('Weather Scout'));
   assert.ok(prepareCall('panel_reply', { agentKind: 'researcher', user: 'x' }));

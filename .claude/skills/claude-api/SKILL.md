@@ -25,6 +25,6 @@ description: "How GroupTrip calls the Claude API from Netlify Functions with the
 - **Refusals:** check `stop_reason` before reading `content`. Handle `"refusal"` with a friendly message. Do not enable the server-side `fallbacks` option: a fallback would answer with a model the Agents page doesn't show (ADR 0002).
 - **Timeouts:** long outputs should stream (`client.messages.stream(...)` then `.finalMessage()`), or run in a background function. Netlify's synchronous limit is short.
 - **Cost guards:** cap input size, set `max_tokens` deliberately, enforce a per-user daily call cap, use prompt caching for long stable system prompts, and never let anonymous demo traffic trigger calls.
-- **Errors:** catch specific SDK errors (`Anthropic.RateLimitError`, `Anthropic.APIError`) most specific first. The SDK already retries twice, so don't add a retry loop.
+- **Errors:** catch specific SDK errors (`Anthropic.RateLimitError`, `Anthropic.APIError`) most specific first. `claude.mjs` sets `maxRetries: 0` and a 50 s timeout to stay under Netlify's 60 s limit. Don't add a retry loop; the user's "Try again" is the retry.
 - **Privacy:** budgets may be sent to Claude (agents see them). Strip them from anything returned to the browser (`private-budget-guard`).
 - Untrusted text (pasted options) goes in clearly delimited user content, never in the system prompt (`in-app-agents`).

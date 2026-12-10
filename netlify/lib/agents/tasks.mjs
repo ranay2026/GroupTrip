@@ -1,10 +1,15 @@
-// Per-task settings for every in-app agent call (docs/plan/v1-contracts.md §7.1 table).
-// Owner: ai-agent-engineer. This is the ONE place to tune effort and max_tokens.
+// Per-task settings for every in-app agent call (docs/plan/v1-contracts.md §7.1 table,
+// docs/plan/trip-panel-spec.md §3). Owner: ai-agent-engineer. This is the ONE place to tune
+// effort and max_tokens.
 //
-// Model: MODEL_ID ('claude-opus-5-5') from public/js/lib/constants.js, used by claude.mjs.
-// Thinking: omitted, so it runs adaptive (Opus 5.5 rejects budget_tokens and 'disabled').
-// Effort is always set explicitly, because Opus 5.5's default is 'medium'.
-// If real latency nears Netlify's 60 s limit, lower effort here first (§14.7).
+// Model: one per agent kind, modelFor(kind) from public/js/lib/constants.js (AGENT_MODELS):
+// Sonnet 5.5 for facilitator, advocate, researcher, logistics, devil's advocate; Haiku 5.5 for
+// budget keeper and weather scout. No Opus inside the app. claude.mjs rejects any other model.
+// Thinking: omitted, so it runs adaptive. Never send budget_tokens, thinking 'disabled' or
+// temperature (Sonnet 5.5 and Haiku 5.5 reject them or non-default values).
+// Effort is always explicit, because the defaults differ (Sonnet 5.5 'high', Haiku 5.5 'medium').
+// max_tokens includes any adaptive thinking; at 'low' effort these leave room for it. If real
+// latency nears Netlify's 60 s limit, lower effort here first (§14.7).
 
 import { SHARED_RULES, DEMO_NOTE } from '../../../prompts/shared-rules.mjs';
 import {
@@ -16,6 +21,9 @@ import {
 import { RESEARCHER_WHY, RESEARCHER_CHAT, RESEARCHER_PANEL } from '../../../prompts/researcher.mjs';
 import { WEATHER_SCOUT_CHAT } from '../../../prompts/weather-scout.mjs';
 import { BUDGET_KEEPER_CHAT } from '../../../prompts/budget-keeper.mjs';
+import { LOGISTICS_CHAT, LOGISTICS_PANEL } from '../../../prompts/logistics.mjs';
+import { DEVILS_ADVOCATE_CHAT, DEVILS_ADVOCATE_PANEL } from '../../../prompts/devils-advocate.mjs';
+import { modelFor } from '../../../public/js/lib/constants.js';
 import {
   ADVOCATE_ARGUE_SCHEMA, FACILITATOR_SHAPES_SCHEMA, advocateScoreSchema, facilitatorTableSchema,
   RESEARCHER_WHY_SCHEMA, CHAT_REPLY_SCHEMA,
@@ -41,7 +49,7 @@ export const TASKS = Object.freeze({
   demo_chat:          { agent: 'per_key',     effort: 'low',    maxTokens: 1000, ceilings: 'none', validator: 'chatReply' },
 });
 
-export const AGENT_KINDS = ['advocate', 'facilitator', 'researcher', 'weather_scout', 'budget_keeper'];
+export const AGENT_KINDS = Object.freeze(['advocate', 'facilitator', 'researcher', 'weather_scout', 'budget_keeper', 'logistics', 'devils_advocate']);
 
 /** Parse an agentKey ('advocate:<memberId>' | 'facilitator' | ...). Returns null if invalid. */
 export function parseAgentKey(agentKey) {
@@ -69,8 +77,18 @@ const CHAT_PROMPTS = {
   researcher: RESEARCHER_CHAT,
   weather_scout: WEATHER_SCOUT_CHAT,
   budget_keeper: BUDGET_KEEPER_CHAT,
+  logistics: LOGISTICS_CHAT,
+  devils_advocate: DEVILS_ADVOCATE_CHAT,
 };
-const PANEL_PROMPTS = { advocate: ADVOCATE_PANEL, researcher: RESEARCHER_PANEL };
+// Agents that answer in "whole panel" mode. The order is the backend's (advocates, researcher,
+// logistics, devils_advocate, then the facilitator summary via panel_summary).
+const PANEL_PROMPTS = {
+  advocate: ADVOCATE_PANEL,
+  researcher: RESEARCHER_PANEL,
+  logistics: LOGISTICS_PANEL,
+  devils_advocate: DEVILS_ADVOCATE_PANEL,
+};
+export const PANEL_KINDS = Object.freeze(Object.keys(PANEL_PROMPTS));
 
 function rolePrompt(task, agentKind) {
   switch (task) {
@@ -90,6 +108,15 @@ function rolePrompt(task, agentKind) {
       return PANEL_PROMPTS[agentKind];
     default: throw new Error(`unknown task ${task}`);
   }
+}
+
+/** The agent kind a task runs as: fixed for most tasks, from the agent key for per_key tasks. */
+export function agentKindFor(task, agentKind) {
+  const t = TASKS[task];
+  if (!t) throw new Error(`unknown task ${task}`);
+  if (t.agent !== 'per_key') return t.agent;
+  if (!AGENT_KINDS.includes(agentKind)) throw new Error(`agentKind required for ${task}`);
+  return agentKind;
 }
 
 /** The full system prompt: role-specific text, then the shared rules (stable, cache-friendly). */
@@ -125,18 +152,19 @@ export function validateTaskOutput(task, value, opts = {}) {
 }
 
 /**
- * Everything claude.mjs's callClaudeJson(deps, {system, user, schema, effort, maxTokens, validate}) needs.
+ * Everything claude.mjs's callClaudeJson(deps, {model, system, user, schema, effort, maxTokens, validate}) needs.
  * @param {string} task a key of TASKS
  * @param {{ agentKind?: string, user: string, schemaOpts?: object }} p
+ *   agentKind is required for per_key tasks (use parseAgentKey(agentKey).kind).
  */
 export function prepareCall(task, { agentKind, user, schemaOpts = {} }) {
   const t = TASKS[task];
   if (!t) throw new Error(`unknown task ${task}`);
-  const kind = t.agent === 'per_key' ? agentKind : t.agent;
-  if (t.agent === 'per_key' && !AGENT_KINDS.includes(kind)) throw new Error(`agentKind required for ${task}`);
+  const kind = agentKindFor(task, agentKind);
   if (typeof user !== 'string' || !user) throw new Error('user content required');
   return {
     task,
+    model: modelFor(kind),
     system: systemPromptFor(task, kind),
     user,
     schema: schemaFor(task, schemaOpts),
