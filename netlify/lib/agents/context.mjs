@@ -3,13 +3,18 @@
 //
 // Layout of the user content (one user message, no prefill):
 //   <trip_context> JSON of group-visible data </trip_context>
-//   <private_to_this_advocate> own ceiling only </private_to_this_advocate>   (own-advocate tasks only)
+//   <private_to_this_advocate> own-advocate facts </private_to_this_advocate>  (own-advocate tasks only)
 //   <untrusted_options> <option label="A">JSON</option> ... </untrusted_options>
 //   <untrusted_message> JSON string </untrusted_message>
 //
 // Privacy design:
-// - Ceilings enter ONLY through the explicit `ownCeilingUsd` argument, and only on the
-//   builders/modes the contract allows (§7.1 table). Passing it anywhere else throws.
+// - An exact ceiling enters a prompt ONLY through `ownCeilingUsd`, and only where the output is
+//   private to that traveler: one-to-one chat with your own advocate. Passing it anywhere else
+//   throws, including advocate_argue and advocate_score, whose outputs the group sees (N8).
+// - Those two tasks get code-computed budget facts instead (computed in ceilings.mjs, the only
+//   module that reads ceilings): `ownBudgetHint` for advocate_argue and `budgetFacts` for
+//   advocate_score. Both are closed enums with no numbers, validated strictly here, so pasted
+//   text can at most steer the model into repeating what the facts already say.
 // - Group context objects are built from explicit allow-lists, and assertNoPrivateFields()
 //   throws if any key that looks like a ceiling is present, so a raw DB row passed by mistake
 //   fails loudly in tests instead of leaking into a prompt.
@@ -150,12 +155,67 @@ export function untrustedMessageBlock(message) {
   return block(TAGS.message, safeJson(String(message)));
 }
 
-/** The advocate's own ceiling. null means "no ceiling given" (AC-CH-12). */
+/** The advocate's own ceiling. Own-advocate chat only. null means "no ceiling given" (AC-CH-12). */
 export function privateCeilingBlock(ownCeilingUsd) {
   const body = ownCeilingUsd === null
     ? { budgetCeilingUsdPerPerson: null, note: 'Your traveler gave no ceiling. Treat cost by the budget band only.' }
-    : { budgetCeilingUsdPerPerson: ownCeilingUsd, note: 'Private. Use it for judgment and the budget flag only. Never write it.' };
+    : { budgetCeilingUsdPerPerson: ownCeilingUsd, note: 'Private. Use it for judgment. State it only if your traveler asks.' };
   // This block is deliberately exempt from assertNoPrivateFields.
+  return block(TAGS.private, safeJson(body));
+}
+
+// ---------------------------------------------------------------------------
+// Budget facts for group-visible advocate tasks (N8). No numbers, ever.
+// ---------------------------------------------------------------------------
+
+/** advocate_argue: how firmly to push on cost. See docs/agents/advocate.md for the thresholds. */
+export const COST_STANCES = Object.freeze(['firm', 'flexible', 'band_only']);
+/** advocate_score: does this option's per-person USD price fit the traveler's own ceiling? */
+export const FITS_VALUES = Object.freeze([true, false, 'unknown', 'no_ceiling']);
+
+const COST_STANCE_NOTES = {
+  firm: 'Your traveler is cost-conscious within their budget band. Push to keep costs toward the lower end of the band.',
+  flexible: 'Cost is not your traveler\'s main concern within their budget band. Spend your argument on their other priorities.',
+  band_only: 'You have no private budget information. Talk about cost through the shared budget band only.',
+};
+
+/** Throws unless `hint` is exactly { costStance: one of COST_STANCES }. */
+export function assertOwnBudgetHint(hint) {
+  if (!hint || typeof hint !== 'object' || Array.isArray(hint)) throw new Error('ownBudgetHint is required');
+  const keys = Object.keys(hint);
+  if (keys.length !== 1 || keys[0] !== 'costStance' || !COST_STANCES.includes(hint.costStance)) {
+    throw new Error(`ownBudgetHint must be { costStance: ${COST_STANCES.join('|')} }`);
+  }
+  return hint;
+}
+
+/** Throws unless `facts` is exactly { [label]: { fits } } for the given labels, fits in FITS_VALUES. */
+export function assertBudgetFacts(facts, labels) {
+  if (!facts || typeof facts !== 'object' || Array.isArray(facts)) throw new Error('budgetFacts is required');
+  const keys = Object.keys(facts).sort();
+  if (keys.join() !== [...labels].sort().join()) throw new Error(`budgetFacts must cover exactly options ${labels.join(', ')}`);
+  for (const k of keys) {
+    const f = facts[k];
+    if (!f || typeof f !== 'object' || Object.keys(f).length !== 1 || !('fits' in f) || !FITS_VALUES.includes(f.fits)) {
+      throw new Error(`budgetFacts.${k} must be { fits: true|false|"unknown"|"no_ceiling" }`);
+    }
+  }
+  return facts;
+}
+
+/** advocate_argue private block: a coarse stance, never a number. */
+export function privateHintBlock(ownBudgetHint) {
+  const { costStance } = assertOwnBudgetHint(ownBudgetHint);
+  return block(TAGS.private, safeJson({ costStance, note: COST_STANCE_NOTES[costStance] }));
+}
+
+/** advocate_score private block: per-option fit facts, never a number. */
+export function privateBudgetFactsBlock(budgetFacts, labels) {
+  assertBudgetFacts(budgetFacts, labels);
+  const body = {
+    fitsYourTravelersBudget: Object.fromEntries(labels.map((l) => [l, budgetFacts[l].fits])),
+    note: 'Computed by the server from your traveler\'s private budget. You are not given the amount and must not guess it.',
+  };
   return block(TAGS.private, safeJson(body));
 }
 
@@ -182,17 +242,18 @@ function join(...blocks) {
 // ---------------------------------------------------------------------------
 
 /**
- * §7.2 advocate_argue.
- * @param {{ trip, self: {memberId, displayName, answers}, ownCeilingUsd: number|null }} p
+ * §7.2 advocate_argue. The argument is published to the group, so no ceiling (N8).
+ * @param {{ trip, self: {memberId, displayName, answers}, ownBudgetHint: {costStance} }} p
+ *   ownBudgetHint comes from ceilings.mjs argueBudgetHint(ownCeiling, ownBandCode).
  */
-export function buildAdvocateArgueInput({ trip, self, ownCeilingUsd }) {
-  const hasCeiling = checkCeilingArg(ownCeilingUsd, true, 'advocate_argue');
+export function buildAdvocateArgueInput({ trip, self, ownBudgetHint, ownCeilingUsd }) {
+  checkCeilingArg(ownCeilingUsd, false, 'advocate_argue (group-visible output; pass ownBudgetHint)');
   const ctx = {
     trip: publicTrip(trip),
     youRepresent: { displayName: self.displayName },
     answers: publicAnswers(self.answers),
   };
-  return { user: join(contextBlock(ctx), hasCeiling ? privateCeilingBlock(ownCeilingUsd) : null) };
+  return { user: join(contextBlock(ctx), privateHintBlock(ownBudgetHint)) };
 }
 
 /**
@@ -217,14 +278,17 @@ export function buildFacilitatorShapesInput({ trip, travelers, ownCeilingUsd }) 
 }
 
 /**
- * §7.4 advocate_score.
+ * §7.4 advocate_score. Scores and reasons are published to the group, so no ceiling (N8).
  * @param {{ trip, charter, decision: {type, title}, self: {memberId, displayName, answers},
- *           ownCeilingUsd: number|null, options: [{label,title,details,url,priceAmount,priceCurrency,priceBasis,usdAmount,usdSource}],
+ *           budgetFacts: {[label]: {fits: true|false|'unknown'|'no_ceiling'}},
+ *           options: [{label,title,details,url,priceAmount,priceCurrency,priceBasis,usdAmount,usdSource}],
  *           activeMemberCount: number }} p
+ *   budgetFacts comes from ceilings.mjs scoreBudgetFacts(ownCeiling, options, activeMemberCount).
  */
-export function buildAdvocateScoreInput({ trip, charter, decision, self, ownCeilingUsd, options, activeMemberCount }) {
-  const hasCeiling = checkCeilingArg(ownCeilingUsd, true, 'advocate_score');
+export function buildAdvocateScoreInput({ trip, charter, decision, self, budgetFacts, ownCeilingUsd, options, activeMemberCount }) {
+  checkCeilingArg(ownCeilingUsd, false, 'advocate_score (group-visible output; pass budgetFacts)');
   if (!options?.length) throw new Error('at least one remaining option');
+  const labels = options.map((o) => o.label);
   const ctx = {
     trip: publicTrip(trip),
     charter: publicCharter(charter),
@@ -235,8 +299,8 @@ export function buildAdvocateScoreInput({ trip, charter, decision, self, ownCeil
     optionFacts: optionFacts(options, activeMemberCount),
   };
   return {
-    user: join(contextBlock(ctx), hasCeiling ? privateCeilingBlock(ownCeilingUsd) : null, untrustedOptionsBlock(options)),
-    labels: options.map((o) => o.label),
+    user: join(contextBlock(ctx), privateBudgetFactsBlock(budgetFacts, labels), untrustedOptionsBlock(options)),
+    labels,
   };
 }
 

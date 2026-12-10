@@ -23,13 +23,15 @@ import {
 import { VALIDATORS } from './validate.mjs';
 
 /**
- * ceilings: 'own' = the own advocate's ceiling may be passed to the context builder;
- *           'none' = no ceiling may enter the prompt (the builder throws if one is passed).
+ * ceilings: 'own'   = the own advocate's exact ceiling may be passed (output private to that traveler);
+ *           'facts' = group-visible output: no ceiling number, only code-computed budget facts
+ *                     from ceilings.mjs (the builder throws if a ceiling is passed, N8);
+ *           'none'  = nothing derived from any ceiling enters the prompt (the builder throws if one is passed).
  */
 export const TASKS = Object.freeze({
-  advocate_argue:     { agent: 'advocate',    effort: 'low',    maxTokens: 3000, ceilings: 'own',  validator: 'advocateArgue' },
+  advocate_argue:     { agent: 'advocate',    effort: 'low',    maxTokens: 3000, ceilings: 'facts', validator: 'advocateArgue' },
   facilitator_shapes: { agent: 'facilitator', effort: 'medium', maxTokens: 5000, ceilings: 'none', validator: 'facilitatorShapes' },
-  advocate_score:     { agent: 'advocate',    effort: 'low',    maxTokens: 3000, ceilings: 'own',  validator: 'advocateScore' },
+  advocate_score:     { agent: 'advocate',    effort: 'low',    maxTokens: 3000, ceilings: 'facts', validator: 'advocateScore' },
   facilitator_table:  { agent: 'facilitator', effort: 'medium', maxTokens: 4000, ceilings: 'none', validator: 'facilitatorTable' },
   researcher_why:     { agent: 'researcher',  effort: 'low',    maxTokens: 2500, ceilings: 'none', validator: 'researcherWhy' },
   chat_own_advocate:  { agent: 'advocate',    effort: 'low',    maxTokens: 2000, ceilings: 'own',  validator: 'chatReply' },
