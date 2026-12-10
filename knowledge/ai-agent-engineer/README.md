@@ -32,3 +32,9 @@ Make the in-app agents fair, honest, private and useful: each advocate argues fo
 ## Notes log
 Add dated bullets when you learn something durable. No secrets and no personal details.
 - 2026-12-10: knowledge folder created.
+- 2026-12-10 (T7): Contract §1.1 moved agent code to `netlify/lib/agents/` (not `netlify/functions/lib/agents/`). Prompts are ES modules `prompts/*.mjs`, not `.md`.
+- 2026-12-10: The only way a ceiling enters a prompt is `ownCeilingUsd` on a context builder. Builders for the facilitator, researcher, panel and demo throw if one is passed. `assertNoPrivateFields()` rejects ceiling-like keys in group context. Never write the private table's name in `netlify/` (a grep test enforces it).
+- 2026-12-10: Every tag body is JSON with `<>&` escaped as `<` and so on, so pasted text can't break out of `<untrusted_options>`.
+- 2026-12-10: The recommendation, close call (≥ 95% of top), favoring top compromisers and the compromiser set are computed in `scoring.mjs`. The facilitator model only writes words, and its compromiser set must match exactly.
+- 2026-12-10: `node --test <dir>` fails on Node 22. Use `node --test tests/agents/*.test.mjs` or `npm test`.
+- 2026-12-10: Live evals: `node tests/evals/run-evals.mjs [--dry-run]`. Not run in CI. The fixture build is checked by `tests/agents/evals-fixtures.test.mjs`.

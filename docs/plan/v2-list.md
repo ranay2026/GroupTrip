@@ -106,3 +106,7 @@ Rule from the user: keep v1 small and reliable. Anything that risks that goes he
 | Price filtering on manually entered USD amounts | Human-entered numbers are unverified. v1 leaves it to advocates' flags (AC-FX-4). |
 | Loading supabase-js from a CDN instead of the vendored file | Needs a CSP exception and a runtime third-party host. |
 | Visitor-token (cookie) based demo caps in addition to IP hash | IP-hash caps cover v1. Shared networks share a cap. |
+
+## Added during the v1 build (main session)
+- **Server-side refusal fallbacks for Claude calls.** Deferred. v1 shows a friendly "the agent declined" message instead. A fallback would answer with a different model than the one shown on the Agents page.
+- **Live eval runs and latency tuning.** Run `tests/evals/run-evals.mjs` against the real model after the first deploy, and tune `effort` in `netlify/lib/agents/tasks.mjs` if calls get close to Netlify's 60 s limit.

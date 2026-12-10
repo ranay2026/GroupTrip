@@ -335,13 +335,9 @@ export function render(root, ctx) {
         } else parts.push(el('p', { class: 'banner warning' }, 'Tie. Waiting for the organizer to choose.'));
       }
     }
-    const body = [
-      status === 'voting' || status === 'preferences' ? null : null,
-      ...parts,
-    ];
     return status === 'locked'
-      ? el('details', { class: 'section' }, el('summary', {}, '3. Vote'), body)
-      : section('vote-h', '3. Vote', ...body);
+      ? el('details', { class: 'section' }, el('summary', {}, '3. Vote'), parts)
+      : section('vote-h', '3. Vote', ...parts);
   }
 
   function lockedSummary(d) {
