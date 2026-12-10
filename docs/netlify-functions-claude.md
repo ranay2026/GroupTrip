@@ -28,14 +28,17 @@ export default async (req, context) => {
   // 3. Call Claude
   const { role, tripId, input } = await req.json();
   const msg = await client.messages.create({
-    model: 'claude-sonnet-5-5',          // check current model ids before shipping
-    max_tokens: 1500,
+    model: 'claude-opus-5-5',            // default; other models only with user approval (see claude-api skill)
+    max_tokens: 4000,
+    output_config: { effort: 'low' },    // Opus 5.5 defaults to medium; thinking is adaptive
     system: systemPromptFor(role),
     messages: [{ role: 'user', content: input }]
   });
 
+  if (msg.stop_reason === 'refusal') return Response.json({ error: 'The agent declined this request.' }, { status: 422 });
   // 4. Strip anything private before returning
-  return Response.json({ text: msg.content[0].text });
+  const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
+  return Response.json({ text });
 };
 
 export const config = { path: '/api/agent' };
@@ -55,7 +58,7 @@ export const config = { path: '/api/agent' };
 | Scheduled functions | Cron via `config.schedule` | The daily Frankfurter rate refresh. |
 | Request/response payload | ~6 MB ⚠️ | Not an issue for text. |
 
-**Recommended pattern:** the front end calls `/api/agent` once per agent turn, such as one advocate or the facilitator. Results are saved to Supabase as they arrive, so the UI shows progress and no single call hits the timeout. Use a smaller, faster model for advocates and a larger one for the facilitator if latency is a problem.
+**Recommended pattern:** the front end calls `/api/agent` once per agent turn, such as one advocate or the facilitator. Results are saved to Supabase as they arrive, so the UI shows progress and no single call hits the timeout. If latency is a problem, lower `effort` first. A smaller model for advocates is an option only with the user's approval (record it in an ADR).
 
 ## 4. Security checklist
 

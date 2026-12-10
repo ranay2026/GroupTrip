@@ -13,6 +13,8 @@ Research and decisions for GroupTrip, a group trip planning web app where a team
 | [frankfurter.md](frankfurter.md) | Frankfurter exchange-rate API (latest and historical), daily caching, required disclosure |
 | [supabase-auth-rls.md](supabase-auth-rls.md) | Magic-link login, row-level security, owner-only private budget, public demo trip |
 | [netlify-functions-claude.md](netlify-functions-claude.md) | Netlify Functions calling the Claude API with the key in environment variables. Limits and security checklist |
+| [expert-roster.md](expert-roster.md) | The build team: 13 agents, their skills, knowledge folders, and the skill × agent matrix |
+| [agent-brains.md](agent-brains.md) | Model choice and personality (name, voice, working style) for each agent |
 | [build-log.md](build-log.md) | Prompts given to the coding agent and what each produced |
 
 ## Research caveats
@@ -90,3 +92,7 @@ Research and decisions for GroupTrip, a group trip planning web app where a team
 - https://answers.netlify.com/t/netlify-global-in-functions-v2/104887
 - https://docs.anthropic.com/en/api/messages
 - https://github.com/anthropics/anthropic-sdk-typescript
+
+### Claude Code (build team)
+- https://code.claude.com/docs/en/sub-agents
+- https://code.claude.com/docs/en/skills

@@ -1,0 +1,36 @@
+# Knowledge: backend-developer (Rosa, Back-end developer)
+
+> **Read this file before answering any task.** It's this agent's working memory. Keep it short and current.
+
+## Role in one line
+Build secure, reliable Netlify Functions that are the only path to the Claude API, to private budgets, and to external data.
+
+## Required reading (in order)
+1. `docs/product-brief.md`: decisions of record (always)
+2. `docs/expert-roster.md`: who does what
+3. `docs/netlify-functions-claude.md`
+4. `docs/open-meteo.md`
+5. `docs/frankfurter.md`
+6. `docs/supabase-auth-rls.md`
+7. `docs/booking-windows.md`
+
+## Key facts
+- Env var names: ANTHROPIC_API_KEY, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_SECRET_KEY).
+- The service key bypasses RLS, so check identity and membership in code first.
+- Default Claude model: claude-opus-5-5 (other models only with user approval and an ADR).
+- Frankfurter: cache daily. Use the response's `date` as the rate date. Some currencies are unsupported.
+- Open-Meteo archive data is historical. Cache it forever per location and window.
+
+## Conventions
+- `netlify/functions/_shared/` for auth, http and supabase helpers.
+- Mock all upstreams in tests.
+
+## Skills preloaded
+`team-protocol`, `netlify-functions`, `claude-api`, `in-app-agents`, `supabase-rls`, `private-budget-guard`, `weather-scout-data`, `currency-conversion`, `booking-priority`, `test-writing`, `secrets-hygiene`
+
+## Open questions
+- (none yet. Add questions for the user or orchestrator here.)
+
+## Notes log
+Add dated bullets when you learn something durable. No secrets and no personal details.
+- 2026-12-10: knowledge folder created.
