@@ -14,6 +14,7 @@ Supabase SQL editor.
 | `rls_04_decisions.sql` | Decisions, options, compromises, unpublished agent outputs hidden, decision votes hidden until the round closes, one veto per member, one active decision at a time, `decision_log` append-only (even for the service role) while a trip delete still cascades. |
 | `rls_05_demo_chat_take.sql` | The demo chat quota: service role only, per-visitor cap, global cap, global reported first, denied calls do not count, rows older than yesterday expire, bad bucket names refused. |
 | `rls_06_demo_seed_leak_scan.sql` | Reads everything anon can read from the loaded demo seed and fails if any demo ceiling number, non-example email or whose-limit sentence appears. Needs `03_demo_seed.sql` (skips with a notice if it is not loaded). |
+| `rls_07_agent_quota_and_trip_cap.sql` | `agent_quota_take` / `agent_quota_finish` (service role only, hourly/daily/global caps, pending rows count, null or negative caps raise, stale pending handling) and the 10-active-member trip guard (SQLSTATE `GT010`). |
 
 Every table has an allowed and a denied test across the roles anon, owner,
 other member and non-member (plus a removed member and the service role where
