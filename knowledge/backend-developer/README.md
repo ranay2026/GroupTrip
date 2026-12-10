@@ -35,3 +35,4 @@ Build secure, reliable Netlify Functions that are the only path to the Claude AP
 Add dated bullets when you learn something durable. No secrets and no personal details.
 - 2026-12-10: knowledge folder created.
 - 2026-12-10: v1 functions built (T6). Shared server code is in netlify/lib; the repo layer runs on a tiny table API so tests use the real queries on an in-memory db (tests/helpers/fake-repo.mjs). Scrub regex must not mis-group digits ("100 2400"). Sync Claude calls: one per request; scores/flags never returned.
+- 2026-12-10 (T11): quotas are SQL-atomic (netlify/lib/quota.mjs: takeQuota/finishQuota; takeHourly for join/weather). Writes follow "log/side rows first, status flip last as compare-and-set (repo.updateTripIf/updateDecisionIf)". decision_log is append-only, so logOnce is check-then-insert. Fake repo emulates agent_quota_* and the GT010 trigger.

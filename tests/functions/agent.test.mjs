@@ -78,8 +78,8 @@ test('advocate_argue: organizer or the traveler themselves; clean request; own c
   const p = s.claude.calls[0];
   assertCleanClaudeParams(p);
   assert.equal(p.output_config.effort, 'low');
-  assert.match(userText(p), /3182/, 'the advocate sees its own traveler\'s ceiling');
-  assertNoCeilings(userText(p), [2347, 1763], 'prompt');
+  assertNoCeilings(userText(p), CEILINGS, 'argue prompt carries no ceiling, not even its own (N8)');
+  assert.match(userText(p), /"costStance": "(firm|flexible|band_only)"/);
   const [row] = s.h.table('agent_outputs');
   assert.equal(row.kind, 'advocate_argument'); assert.equal(row.member_id, me.memberId); assert.equal(row.model, 'claude-opus-5-5'); assert.equal(row.published, true);
   const call = s.h.table('agent_calls')[0];
@@ -160,8 +160,8 @@ test('advocate_score: saved unpublished, flags kept private, and the response ha
   assert.deepEqual(out.output.scores.map((x) => [x.optionId, x.score]), [[A.id, 7], [B.id, 2]]);
   assert.ok(!JSON.stringify(out.output).includes('budget'), 'violations are not in the saved output');
   assert.deepEqual(s.h.table('option_flags').map((f) => [f.option_id, f.member_id, f.codes]), [[B.id, s.w.members[0].memberId, ['budget']]]);
-  assertNoCeilings(userText(s.claude.calls[0]), [3182, 1763], 'prompt shows only the scoring traveler\'s own ceiling');
-  assert.match(userText(s.claude.calls[0]), /2347/);
+  assertNoCeilings(userText(s.claude.calls[0]), CEILINGS, 'score prompt carries no ceiling, not even its own (N8)');
+  assert.match(userText(s.claude.calls[0]), /"fitsYourTravelersBudget": \{\n\s*"A": true,\n\s*"B": true/);
   // re-running replaces the flags rather than stacking them
   s.claude.queue({ scores: [{ option: 'A', score: 7, reasons: ['Great location'], hardLimitViolations: [] }, { option: 'B', score: 4, reasons: ['Ok'], hardLimitViolations: [] }] });
   await s.t(s.w.organizer, { task: 'advocate_score', decisionId: d.id, memberId: s.w.members[0].memberId });
@@ -383,7 +383,7 @@ test('every attempt writes a ledger row with token counts and no content', async
   assert.ok(!JSON.stringify(s.h.logs).includes('secret'));
 });
 
-test('panel: start checks the whole quota up front with no Claude call; steps are advocates, researcher, then the facilitator summary', async () => {
+test('panel: start makes no Claude call; steps are advocates, researcher, then the facilitator summary; each step takes its own quota', async () => {
   const s = await setup();
   const me = s.w.members[1];
   const r = await s.t(me, { task: 'panel_start', question: 'Where should we eat?' });
@@ -394,12 +394,16 @@ test('panel: start checks the whole quota up front with no Claude call; steps ar
   assert.equal(s.claude.calls.length, 0);
   assert.deepEqual(s.h.table('chat_messages').map((m) => [m.agent_key, m.role]), [['panel', 'user']]);
   assert.equal(s.h.table('chat_messages')[0].id, r.body.panelId);
-  // 27 used + 5 steps > 30: refused up front and no panel row is created
+  assert.deepEqual(s.h.table('agent_calls').map((c) => [c.task, c.status]), [['panel_start', 'ok']], 'one light row, not one per step');
+  // 29 chat-family calls used in the last hour: one panel step fits, the next is refused (each step takes quota once)
   const t0 = Date.parse('2026-12-10T12:00:00Z');
-  for (let i = 0; i < 27; i++) await s.h.repo.insertAgentCall({ user_id: me.userId, trip_id: s.w.tripId, task: 'chat', status: 'ok', created_at: new Date(t0 - 60000).toISOString() });
-  const over = await s.t(me, { task: 'panel_start', question: 'And dinner?' });
+  for (let i = 0; i < 29; i++) await s.h.repo.insertAgentCall({ user_id: me.userId, trip_id: s.w.tripId, task: 'chat', status: 'ok', created_at: new Date(t0 - 60000).toISOString() });
+  s.claude.queue({ reply: 'one' }); s.claude.queue({ reply: 'two' });
+  assert.equal((await s.t(me, { task: 'panel_reply', panelId: r.body.panelId, agentKey: r.body.steps[0].agentKey })).status, 200);
+  const over = await s.t(me, { task: 'panel_reply', panelId: r.body.panelId, agentKey: r.body.steps[1].agentKey });
   assert.equal(over.status, 429);
-  assert.equal(s.h.table('chat_messages').length, 1);
+  assert.equal(s.claude.calls.length, 1);
+  assert.equal(s.h.table('agent_calls').filter((c) => c.task === 'panel_reply').length, 1);
   assert.equal((await s.t(me, { task: 'panel_start', question: '' })).body.error.field, 'question');
 });
 
@@ -444,4 +448,104 @@ test('panel: a failed reply leaves no row and the run can continue to the summar
   const sum = await s.t(me, { task: 'panel_summary', panelId });
   assert.equal(sum.body.answered, 0); assert.equal(sum.body.missing.length, 4);
   assert.equal((await s.t(me, { task: 'panel_summary', panelId: '30000000-0000-4000-8000-0000000000aa' })).status, 404);
+});
+
+// ---------- atomic quota (review B2, N19) ----------
+
+test('B2: 60 parallel chat requests from one user give exactly 30 answers and 30 rate-limited, with 30 Claude calls', async () => {
+  const s = await setup();
+  const me = s.w.members[1];
+  const claude = createFakeClaude({ respond: () => ({ reply: 'ok' }) });
+  const handler = createAgentHandler(s.h.deps({ claude }));
+  const rs = await Promise.all(Array.from({ length: 60 }, (_, i) => post(handler, '/api/agent', me.token, { tripId: s.w.tripId, task: 'chat', agentKey: 'facilitator', message: `q${i}` })));
+  assert.equal(rs.filter((r) => r.status === 200).length, 30);
+  const limited = rs.filter((r) => r.status === 429);
+  assert.equal(limited.length, 30);
+  assert.ok(limited.every((r) => r.body.error.code === 'rate_limited' && r.body.retryAfterSeconds >= 1 && Number(r.headers.get('retry-after')) >= 1));
+  assert.equal(claude.calls.length, 30);
+  const rows = s.h.table('agent_calls');
+  assert.equal(rows.length, 30);
+  assert.ok(rows.every((c) => c.status === 'ok' && c.input_tokens === 120 && c.output_tokens === 60), 'every reservation is closed with its token counts');
+});
+
+test('B2: the reservation is taken before any ceiling is read or prompt built; a denied call reads no private data', async () => {
+  const s = await setup();
+  const me = s.w.members[1];
+  const t0 = Date.parse('2026-12-10T12:00:00Z');
+  for (let i = 0; i < 30; i++) await s.h.repo.insertAgentCall({ user_id: me.userId, trip_id: s.w.tripId, task: 'chat', status: 'ok', created_at: new Date(t0 - 60000).toISOString() });
+  const read = [];
+  const real = s.h.db.select;
+  s.h.db.select = async (table, opts) => { read.push(table); return real(table, opts); };
+  assert.equal((await s.t(me, { task: 'chat', agentKey: 'facilitator', message: 'hi' })).status, 429);
+  assert.ok(!read.includes('traveler_private'), 'ceilings not loaded for a denied call');
+  assert.ok(!read.includes('chat_messages'), 'no prompt context built for a denied call');
+});
+
+test('B2: a quota RPC error is a generic 500 and no Claude call is made', async () => {
+  const s = await setup();
+  s.h.db.rpc = async () => { throw new Error('rpc exploded with secret-detail'); };
+  s.claude.queue({ reply: 'never' });
+  const r = await s.t(s.w.organizer, { task: 'chat', agentKey: 'facilitator', message: 'hi' });
+  assert.equal(r.status, 500);
+  assert.equal(r.body.error.code, 'internal');
+  assert.doesNotMatch(r.text, /secret-detail|rpc/);
+  assert.equal(s.claude.calls.length, 0);
+  assert.ok(!JSON.stringify(s.h.logs).includes('secret-detail'));
+});
+
+test('B2: a failed Claude call closes its reservation with the failure status; an error before the call closes it as upstream_error', async () => {
+  const s = await setup();
+  s.claude.queue(refusalMessage());
+  await s.t(s.w.organizer, { task: 'chat', agentKey: 'facilitator', message: 'hi' });
+  // a failure after the reservation but before Claude is reached (the chat history read fails)
+  const real = s.h.db.select;
+  s.h.db.select = async (table, opts) => { if (table === 'chat_messages') throw new Error('boom'); return real(table, opts); };
+  assert.equal((await s.t(s.w.organizer, { task: 'chat', agentKey: 'facilitator', message: 'again' })).status, 500);
+  assert.deepEqual(s.h.table('agent_calls').map((c) => c.status), ['refusal', 'upstream_error']);
+  assert.ok(s.h.table('agent_calls').every((c) => c.status !== 'pending'));
+});
+
+test('B2/N19: caps come from AGENT_HOURLY_CAP, AGENT_DAILY_CAP and AGENT_GLOBAL_DAILY_CAP; bad values use the defaults and never mean "no limit"', async () => {
+  const run = async (env, n) => {
+    const s = await setup();
+    const claude = createFakeClaude({ respond: () => ({ reply: 'ok' }) });
+    const handler = createAgentHandler(s.h.deps({ claude, env }));
+    const rs = [];
+    for (let i = 0; i < n; i++) rs.push((await post(handler, '/api/agent', s.w.organizer.token, { tripId: s.w.tripId, task: 'chat', agentKey: 'facilitator', message: 'hi' })).status);
+    return rs;
+  };
+  assert.deepEqual(await run({ AGENT_HOURLY_CAP: '2' }, 4), [200, 200, 429, 429]);
+  assert.deepEqual(await run({ AGENT_DAILY_CAP: '1' }, 2), [200, 429]);
+  assert.deepEqual(await run({ AGENT_GLOBAL_DAILY_CAP: '1' }, 2), [200, 429]);
+  for (const bad of ['', 'abc', '-5', '1.5', ' ', 'null', 'NaN', '99999999999']) {
+    const rs = await run({ AGENT_HOURLY_CAP: bad, AGENT_DAILY_CAP: bad, AGENT_GLOBAL_DAILY_CAP: bad }, 32);
+    assert.equal(rs.filter((x) => x === 200).length, 30, `default hourly cap for "${bad}"`);
+    assert.equal(rs.filter((x) => x === 429).length, 2);
+  }
+});
+
+test('N19: the global daily cap counts every user and fails closed with 429', async () => {
+  const s = await setup();
+  const claude = createFakeClaude({ respond: () => ({ reply: 'ok' }) });
+  const handler = createAgentHandler(s.h.deps({ claude, env: { AGENT_GLOBAL_DAILY_CAP: '3' } }));
+  const go = (who) => post(handler, '/api/agent', who.token, { tripId: s.w.tripId, task: 'chat', agentKey: 'facilitator', message: 'hi' });
+  const rs = await Promise.all([s.w.organizer, s.w.members[1], s.w.members[2], s.w.organizer, s.w.members[1]].map(go));
+  assert.equal(rs.filter((r) => r.status === 200).length, 3);
+  const limited = rs.filter((r) => r.status === 429);
+  assert.equal(limited.length, 2);
+  assert.ok(limited[0].body.retryAfterSeconds > 0);
+  assert.equal(claude.calls.length, 3);
+});
+
+test('G: a no-fit round on an urgent decision resets voting_ends_at to now + 48 hours', async () => {
+  const s = await setup();
+  const { d } = await comparing(s, { flags: { A: ['dates'], B: ['budget'] } });
+  await s.h.repo.updateDecision(d.id, { urgent: true, voting_ends_at: '2026-12-01T00:00:00.000Z' });
+  assert.equal((await s.t(s.w.organizer, { task: 'facilitator_table', decisionId: d.id })).body.status, 'no_fit');
+  const dec = await s.h.repo.getDecision(d.id);
+  assert.equal(dec.voting_ends_at, '2026-12-12T12:00:00.000Z');
+  const calm = await setup();
+  const x = await comparing(calm, { flags: { A: ['dates'], B: ['budget'] } });
+  await calm.t(calm.w.organizer, { task: 'facilitator_table', decisionId: x.d.id });
+  assert.equal((await calm.h.repo.getDecision(x.d.id)).voting_ends_at ?? null, null, 'not urgent: untouched');
 });

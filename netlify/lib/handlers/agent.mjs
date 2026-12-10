@@ -5,7 +5,7 @@
 import { json, runHandler, readJson, badRequest, invalidInput, notFound, forbidden, wrongState, ApiError } from '../http.mjs';
 import { requireUser, requireMember, requireOrganizer, requireUuid } from '../auth.mjs';
 import { callClaudeJson } from '../claude.mjs';
-import { loadCeilings } from '../ceilings.mjs';
+import { loadCeilings, argueBudgetHint, scoreBudgetFacts } from '../ceilings.mjs';
 import { scrubCeilings } from '../privacy.mjs';
 import { currentBy, currentArguments, loadGroupContext } from '../facts.mjs';
 import { takeQuota, finishQuota } from '../quota.mjs';
@@ -94,7 +94,7 @@ async function advocateArgue(ctx) {
   if (!answers) throw wrongState('Save preferences first.');
   await reserve(ctx, 'advocate_argue');
   const ceilings = await loadCeilings(deps.db, trip.id);
-  const built = buildAdvocateArgueInput({ trip, self: { memberId, displayName: target.display_name, answers }, ownCeilingUsd: ceilings.get(memberId) ?? null });
+  const built = buildAdvocateArgueInput({ trip, self: { memberId, displayName: target.display_name, answers }, ownBudgetHint: argueBudgetHint(ceilings.get(memberId) ?? null, answers.budget_band) });
   const data = await runClaude(ctx, 'advocate_argue', prepareCall('advocate_argue', { user: built.user }), 'advocate_argue');
   const output = { memberId, ...scrub(ctx, data, ceilings) };
   await deps.repo.insertAgentOutput({ trip_id: trip.id, member_id: memberId, kind: 'advocate_argument', output, published: true, model: MODEL_ID, created_by_user: user.id });
@@ -139,7 +139,8 @@ async function advocateScore(ctx) {
   if (!target) throw wrongState('That traveler has no saved preferences.');
   await reserve(ctx, 'advocate_score');
   const ceilings = await loadCeilings(deps.db, trip.id);
-  const built = buildAdvocateScoreInput({ trip, charter: trip.charter, decision, ownCeilingUsd: ceilings.get(memberId) ?? null,
+  const built = buildAdvocateScoreInput({ trip, charter: trip.charter, decision,
+    budgetFacts: scoreBudgetFacts(ceilings.get(memberId) ?? null, options, members.length),
     self: { memberId, displayName: target.display_name, answers: answers.find((a) => a.member_id === memberId) },
     options, activeMemberCount: members.length });
   const data = await runClaude(ctx, 'advocate_score', prepareCall('advocate_score', { user: built.user }), 'advocate_score', { labels: built.labels });
