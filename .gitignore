@@ -6,3 +6,7 @@
 supabase/.temp/
 node_modules/
 .DS_Store
+
+# CI / tooling
+*.log
+npm-debug.log*

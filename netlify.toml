@@ -1,0 +1,41 @@
+# GroupTrip Netlify config. No secrets in this file: keys live in Netlify
+# environment variables (Functions scope). See docs/deploy.md.
+
+# --- Build: a static site with no build step. Netlify serves public/ as is. ---
+[build]
+  publish = "public"
+
+# --- Functions: every file in netlify/functions is one endpoint. ---
+# Each function declares its own URL (config.path = '/api/<name>'), so there
+# are NO /api redirects here. Shared server code lives in netlify/lib (not
+# a functions folder) so it can never become an endpoint by accident.
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# --- Security headers on every page and file. ---
+# CSP: only our own scripts and styles (no inline code), data: images, and
+# network calls only to ourselves and Supabase. Pages can't be framed.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+    # Browsers must use HTTPS for a year.
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
+    # Don't guess file types.
+    X-Content-Type-Options = "nosniff"
+    # Send only the origin when linking to other sites.
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    # We use no camera, microphone or location.
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+
+# --- Caching for static assets. One hour, then re-check, so a deploy shows up fast. ---
+[[headers]]
+  for = "/vendor/*"
+  [headers.values]
+    Cache-Control = "public, max-age=3600, must-revalidate"
+
+[[headers]]
+  for = "/css/*"
+  [headers.values]
+    Cache-Control = "public, max-age=3600, must-revalidate"
