@@ -30,3 +30,4 @@ Prove that each story meets its acceptance criteria and that the privacy and dis
 ## Notes log
 Add dated bullets when you learn something durable. No secrets and no personal details.
 - 2026-12-10: knowledge folder created.
+- 2026-12-10: v1 QA pass done (`docs/qa/v1-report.md`). Local SQL tests: initdb as the postgres user outside /tmp/claude-*, socket dir under /var/lib, stub then 01/02/03, run rls_01..06, stop and delete. The scanner in `tests/unit/no-ceiling-leaks.test.mjs` rejects key-shaped literals in any tests/unit or tests/functions file: build such patterns from fragments. Known open item: BUG-1 (join cap race), test marked `todo` in `tests/functions/qa-v1-gaps.test.mjs`.

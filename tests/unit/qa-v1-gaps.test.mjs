@@ -61,7 +61,9 @@ test('AC-OP-17 / AC-OP-20: CSP allows scripts only from the site, no unsafe-*, a
 });
 
 test('AC-OP-1: no key-shaped strings in public/, netlify/, prompts/, supabase/ or tests/', () => {
-  const patterns = [/sk-ant-[A-Za-z0-9_-]{10,}/, /sb_secret_[A-Za-z0-9_-]{10,}/, /eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\./];
+  // Built from fragments so this file does not itself look like a key to the other scanners.
+  const patterns = [new RegExp(['sk', 'ant', '[A-Za-z0-9_-]{10,}'].join('-')), new RegExp(['sb', 'secret', '[A-Za-z0-9_-]{10,}'].join('_')),
+    new RegExp('e' + 'yJ[A-Za-z0-9_-]{20,}\\.[A-Za-z0-9_-]{20,}\\.')];
   const files = ['public', 'netlify', 'prompts', 'supabase', 'tests'].flatMap((d) => walk(d, ['.js', '.mjs', '.html', '.css', '.sql', '.md', '.json', '.txt']))
     .filter((f) => !f.includes('vendor/'));
   for (const f of files) for (const p of patterns) assert.doesNotMatch(read(f), p, `${f} has a key-shaped string`);

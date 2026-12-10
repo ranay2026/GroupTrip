@@ -34,3 +34,7 @@ Add dated bullets when you learn something durable. No secrets and no personal d
 - 2026-12-10: Always test SQL "caps"/limits with NULL inputs: `x >= null` is null and silently fails open in plpgsql `if`.
 - 2026-12-10: `pg_trigger_depth() > 1` exemptions apply to every FK cascade, not just the one intended. Check all cascading FKs into append-only tables.
 - 2026-12-10: Hard-limit "filtered" flags are a yes/no oracle on the minimum ceiling when the prober picks prices (worst in 2-person trips). Accepted residual, see docs/security/2026-12-10-v1-database.md N3.
+- 2026-12-10: Quotas that count ledger rows written AFTER the expensive call are check-then-act: parallel requests all pass. Always test caps with N concurrent requests (fake Claude with a delay); fix with an atomic SQL "take" that reserves pending rows under an advisory lock.
+- 2026-12-10: A wildcard deploy-preview origin in the Supabase redirect allow-list plus public-repo PR previews = attacker JS on a trusted origin. With PKCE the attacker can start the flow with its own verifier and take over the victim's session. Keep production redirect URLs exact.
+- 2026-12-10: The e2e smoke stub server sends no CSP. To check CSP compatibility, run a scratch copy with the netlify.toml header added (NODE_PATH=/opt/node-tools/node_modules for Playwright).
+- 2026-12-10: Giving an advocate the exact ceiling next to untrusted options creates a covert channel through published per-member scores. Prefer code-computed pass/fail per option over the number.
