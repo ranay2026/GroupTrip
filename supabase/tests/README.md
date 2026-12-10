@@ -13,6 +13,7 @@ Supabase SQL editor.
 | `rls_03_trips_members_charter.sql` | Trips, members, invites, profiles, charter answers (own-row writes, enum and range checks, frozen after the lock), shape ballots hidden while voting is open, chat is private. |
 | `rls_04_decisions.sql` | Decisions, options, compromises, unpublished agent outputs hidden, decision votes hidden until the round closes, one veto per member, one active decision at a time, `decision_log` append-only (even for the service role) while a trip delete still cascades. |
 | `rls_05_demo_chat_take.sql` | The demo chat quota: service role only, per-visitor cap, global cap, global reported first, denied calls do not count, rows older than yesterday expire, bad bucket names refused. |
+| `rls_06_demo_seed_leak_scan.sql` | Reads everything anon can read from the loaded demo seed and fails if any demo ceiling number, non-example email or whose-limit sentence appears. Needs `03_demo_seed.sql` (skips with a notice if it is not loaded). |
 
 Every table has an allowed and a denied test across the roles anon, owner,
 other member and non-member (plus a removed member and the service role where

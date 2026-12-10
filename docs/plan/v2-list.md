@@ -112,3 +112,11 @@ Rule from the user: keep v1 small and reliable. Anything that risks that goes he
 - **Live eval runs and latency tuning.** Run `tests/evals/run-evals.mjs` against the real model after the first deploy, and tune `effort` in `netlify/lib/agents/tasks.mjs` if calls get close to Netlify's 60 s limit.
 - **Stronger budget privacy against "probing".** (Security finding N3, accepted risk for v1.) Brief decision 6 requires hard-limit filtering. Someone who pastes many options at different prices could narrow down another traveler's ceiling from which options get filtered out, mainly in a two-person trip. v1 limits this with the 2–3 options per round rule. v2 could add noise or minimum group sizes, but that would change the brief.
 - **Supabase settings to keep off** (finding N5): no tables in the Realtime publication, and PostgREST query plans disabled. These are listed in the deploy guide.
+
+## Added by the architect (T11 prep, 2026-12-10)
+
+| Item | Reason deferred |
+|---|---|
+| Real database transactions for multi-write actions (one Postgres RPC per action: facilitator_table, close_round, approve, lock) | Adds SQL functions to maintain and test. v1 writes in a fixed order, flips the status last with compare-and-set, and lets "Try again" converge (contracts §6.1, §15 C6). |
+| Stronger ceiling scrub: spelled-out and approximate numbers, or a second checking pass | Hard to do without false positives, and a second pass costs another call. v1 relies on prompts, digit scrubbing and eval probes (contracts §8.2, §15 C7). |
+| Magic link that works across devices (OTP code entry or token-hash email template) | v1 uses PKCE, so the link opens only in the browser that asked for it. A typed 6-digit code would fix this but adds a screen and template changes. |
