@@ -29,7 +29,7 @@ Research and decisions for GroupTrip, a group trip planning web app where a team
 | [plan/v2-list.md](plan/v2-list.md) | Deferred items, each with a one-line reason. Not in v1 |
 | [design/v1-ux.md](design/v1-ux.md) | v1 UX spec: flows, states and copy |
 | [adr/](adr/) | Architecture decision records. One file per decision. `0001-v1-architecture.md` is the v1 base |
-| [architecture.md](architecture.md) | Overview of how the pieces fit: pages, functions, Supabase, agents |
+| [architecture.md](architecture.md) | Overview of the system design. Decisions behind it are in `adr/` |
 
 ### In-app agents
 
@@ -50,7 +50,7 @@ Research and decisions for GroupTrip, a group trip planning web app where a team
 | [deploy.md](deploy.md) | Technical deploy reference: Supabase, Netlify, env var names, post-deploy smoke test |
 | [qa/v1-report.md](qa/v1-report.md) | v1 QA report: pass or fail for every acceptance criterion, bug list, post-deploy manual checks |
 | [security/2026-12-10-v1-app.md](security/2026-12-10-v1-app.md) | Security review of the whole v1 app: findings and fixes |
-| [security/2026-12-10-v1-database.md](security/2026-12-10-v1-database.md) | Security review of the v1 database: RLS, grants, functions |
+| [security/2026-12-10-v1-database.md](security/2026-12-10-v1-database.md) | Security review of the v1 database (part A of the audit) |
 
 ## Research caveats
 

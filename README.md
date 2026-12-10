@@ -179,7 +179,7 @@ How to set each one:
 
 ## Known limits (v1)
 
-- If two people take the last seat on a trip at the very same moment, both can get in. This is a known issue, listed as BUG-1 in `docs/qa/v1-report.md`. The fix is planned.
+- A trip holds at most 10 travelers. The database enforces this even if two people join at the same moment.
 - Updates appear by refreshing or by the timed refresh. There is no live update.
 - Real sign-in emails need the custom email service from Step 1. The built-in email only reaches your Supabase team.
 - Items deferred to later versions are listed in `docs/plan/v2-list.md`.

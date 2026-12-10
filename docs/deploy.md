@@ -52,8 +52,11 @@ Custom SMTP is required for real travelers. The built-in email sender only deliv
 | `DEMO_SALT` | yes | Random string, 32+ characters. Production context only. Missing means canned demo replies only |
 | `DEMO_CHAT_PER_VISITOR_DAILY` | no | Default 5 |
 | `DEMO_CHAT_GLOBAL_DAILY` | no | Default 200 |
+| `AGENT_HOURLY_CAP` | no | Default 30 chat messages per user per hour |
+| `AGENT_DAILY_CAP` | no | Default 200 agent calls per user per UTC day |
+| `AGENT_GLOBAL_DAILY_CAP` | no | Default 1000 agent calls for the whole site per UTC day. 0 blocks all calls |
 
-   These are the only names the code reads (`grep -rn "env\." netlify/` as of 2026-12-10). New caps for agent calls (`AGENT_*` names) may be added later; this table is updated when the code reads them.
+   These are the only names the code reads (`grep -rn "env\." netlify/` as of 2026-12-10).
 
    Generate `DEMO_SALT` yourself, 32+ random characters, for example `openssl rand -hex 32` (gives 64 characters), or any online random-string generator. Paste it straight into Netlify; do not save it in a file in this repo.
 4. Local dev: `netlify link`, then `netlify dev` (serves on port 8888 and pulls the env vars). Because secrets are Production-only, local dev needs its own values in an untracked `.env` copied from `.env.example`, ideally a separate Supabase project and a low-limit Anthropic key.
