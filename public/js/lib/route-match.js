@@ -72,3 +72,10 @@ export function inviteFromHash(hash) {
   const m = /^#\/join\/([^/?#]+)$/.exec(hash);
   return m ? m[1] : null;
 }
+
+/** Keep the stored invite after network errors, 5xx, rate limits and sign-in problems; drop it after a definite refusal. */
+export function isDefiniteJoinRefusal(err) {
+  const st = err && err.status;
+  if (!st || st >= 500) return false;
+  return st >= 400 && ![401, 408, 429].includes(st);
+}

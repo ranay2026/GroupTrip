@@ -549,3 +549,21 @@ test('G: a no-fit round on an urgent decision resets voting_ends_at to now + 48 
   await calm.t(calm.w.organizer, { task: 'facilitator_table', decisionId: x.d.id });
   assert.equal((await calm.h.repo.getDecision(x.d.id)).voting_ends_at ?? null, null, 'not urgent: untouched');
 });
+
+test('C16 / AC-AG-18: panel_start refuses up front when used + reply steps + 1 would exceed the hourly cap, inserting nothing', async () => {
+  const s = await setup();
+  const me = s.w.members[1];
+  const t0 = Date.parse('2026-12-10T12:00:00Z');
+  // 4 reply steps (3 advocates + researcher) + 1 summary: 25 used fits (25 + 4 + 1 = 30), 26 does not
+  for (let i = 0; i < 25; i++) await s.h.repo.insertAgentCall({ user_id: me.userId, trip_id: s.w.tripId, task: 'chat', status: 'ok', created_at: new Date(t0 - 60000).toISOString() });
+  const ok = await s.t(me, { task: 'panel_start', question: 'Fits?' });
+  assert.equal(ok.status, 200);
+  await s.h.repo.insertAgentCall({ user_id: me.userId, trip_id: s.w.tripId, task: 'chat', status: 'ok', created_at: new Date(t0 - 60000).toISOString() });
+  const before = [s.h.table('chat_messages').length, s.h.table('agent_calls').length];
+  const over = await s.t(me, { task: 'panel_start', question: 'Too many?' });
+  assert.equal(over.status, 429);
+  assert.equal(over.body.error.code, 'rate_limited');
+  assert.ok(over.body.retryAfterSeconds >= 1 && Number(over.headers.get('retry-after')) >= 1);
+  assert.deepEqual([s.h.table('chat_messages').length, s.h.table('agent_calls').length], before, 'nothing inserted, no quota taken');
+  assert.equal(s.claude.calls.length, 0);
+});

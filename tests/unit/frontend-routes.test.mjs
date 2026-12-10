@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseHash, matchRoute, tripHref, safeNext, redactInvite, inviteFromHash } from '../../public/js/lib/route-match.js';
+import { parseHash, matchRoute, tripHref, safeNext, redactInvite, inviteFromHash, isDefiniteJoinRefusal } from '../../public/js/lib/route-match.js';
 import { safeUrl } from '../../public/js/lib/dom.js';
 import { RESOURCES, groupResources } from '../../public/js/lib/resources.js';
 import { agentCards, chatPrivacyNote } from '../../public/js/lib/agents-info.js';
@@ -79,4 +79,10 @@ test('N14: invite codes are redacted from URLs that servers see', () => {
   assert.equal(inviteFromHash('#/join/ABCD-EFGH'), 'ABCD-EFGH');
   assert.equal(inviteFromHash('#/join'), null);
   assert.equal(inviteFromHash('#/trip/abc'), null);
+});
+
+test('OBS-6: stored invite is kept on network/5xx/429/401 and dropped on definite refusals', () => {
+  for (const status of [0, 500, 503, 429, 401, 408]) assert.equal(isDefiniteJoinRefusal({ status }), false, String(status));
+  for (const status of [400, 403, 404, 409, 422]) assert.equal(isDefiniteJoinRefusal({ status }), true, String(status));
+  assert.equal(isDefiniteJoinRefusal(new Error('x')), false);
 });

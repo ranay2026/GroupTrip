@@ -8,7 +8,7 @@ import { callClaudeJson } from '../claude.mjs';
 import { loadCeilings, argueBudgetHint, scoreBudgetFacts } from '../ceilings.mjs';
 import { scrubCeilings } from '../privacy.mjs';
 import { currentBy, currentArguments, loadGroupContext } from '../facts.mjs';
-import { takeQuota, finishQuota } from '../quota.mjs';
+import { takeQuota, finishQuota, quotaCaps, rateLimited } from '../quota.mjs';
 import { MODEL_ID, LEAD_DAYS } from '../../../public/js/lib/constants.js';
 import { LIMITS } from '../../../public/js/lib/limits.js';
 import { urgentVotingEnds } from '../../../public/js/lib/booking.js';
@@ -289,6 +289,13 @@ async function panelStart(ctx) {
   const { deps, user, trip, body } = ctx;
   const question = messageOf(body.question, 'question');
   const steps = await panelSteps(ctx);
+  // Advisory up-front refusal (AC-AG-18, contract C16): not atomic, it only stops the common case. The per-step take is the real guard.
+  const nowMs = deps.now();
+  const used = await deps.repo.listAgentCalls({ userId: user.id, since: iso(nowMs - 3_600_000), tasks: ['chat', 'panel_reply', 'panel_summary'] });
+  const cap = quotaCaps(deps.env).hourly;
+  if (used.length + steps.filter((x) => x.kind === 'reply').length + 1 > cap) {
+    throw rateLimited((Date.parse(used[0] ? used[0].created_at : iso(nowMs)) + 3_600_000 - nowMs) / 1000);
+  }
   // No Claude call here. Each later step is its own request and takes its own quota. This row only caps how often panels can be started.
   await reserve(ctx, 'panel_start');
   await finishQuota(deps, ctx.quota, 'ok');

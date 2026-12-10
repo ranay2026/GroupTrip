@@ -2,6 +2,7 @@
 import { el, clear } from '../lib/dom.js';
 import { normalizeInviteCode, isPlausibleInviteCode, formatInviteCode } from '../lib/format.js';
 import { tripAction } from '../api.js';
+import { isDefiniteJoinRefusal } from '../lib/route-match.js';
 import { navigate } from '../router.js';
 import { peekPendingInvite, clearPendingInvite } from '../auth.js';
 import { toast } from '../page.js';
@@ -26,15 +27,16 @@ export function render(root, ctx) {
 
   async function join(code, button) {
     errorP.hidden = true;
-    clearPendingInvite();
     button.disabled = true;
     const original = button.textContent;
     button.textContent = 'Checking invite...';
     try {
       const res = await tripAction('join_trip', { code });
       toast(res.alreadyMember ? 'You are already in this trip.' : "You're in. Next: fill in your preferences.");
+      clearPendingInvite();
       navigate(`#/trip/${res.tripId}`);
     } catch (err) {
+      if (isDefiniteJoinRefusal(err)) clearPendingInvite();
       button.disabled = false;
       button.textContent = original;
       errorP.textContent = `Error: ${messageFor(err)}`;
