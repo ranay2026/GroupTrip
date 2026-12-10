@@ -17,19 +17,20 @@
 //   claude.calls          array of the exact `params` sent (model, max_tokens, system, messages, output_config)
 //   claude.lastCall()     the most recent params, or null
 //   claude.calls.length   how many Claude calls were made (assert 0 for "no Claude call")
-//   assertCleanClaudeParams(params)   asserts the contract rules: model claude-opus-5-5, no thinking/budget_tokens/
+//   assertCleanClaudeParams(params)   asserts the contract rules: model in AGENT_MODELS (never an Opus id), no thinking/budget_tokens/
 //                                     temperature/tools/tool_choice, last message is a user turn (no prefill),
 //                                     explicit output_config.effort and a json_schema format.
 //   userText(params)      the user message content as a string
 import assert from 'node:assert/strict';
 import Anthropic from '@anthropic-ai/sdk';
+import { AGENT_MODELS } from '../../public/js/lib/constants.js';
 
 export function fakeMessage(payload, { stopReason = 'end_turn', usage } = {}) {
   return {
     id: 'msg_fake',
     type: 'message',
     role: 'assistant',
-    model: 'claude-opus-5-5',
+    model: AGENT_MODELS.facilitator,
     content: [{ type: 'text', text: typeof payload === 'string' ? payload : JSON.stringify(payload) }],
     stop_reason: stopReason,
     usage: usage || { input_tokens: 120, output_tokens: 60 }
@@ -68,7 +69,8 @@ export const userText = (params) => {
 };
 
 export function assertCleanClaudeParams(params) {
-  assert.equal(params.model, 'claude-opus-5-5');
+  assert.ok(Object.values(AGENT_MODELS).includes(params.model), `model ${params.model} must be one of AGENT_MODELS`);
+  assert.ok(!/opus/i.test(params.model), 'no Opus inside the app');
   for (const k of ['thinking', 'temperature', 'top_p', 'top_k', 'tools', 'tool_choice', 'budget_tokens', 'stream']) {
     assert.ok(!(k in params), `must not send ${k}`);
   }

@@ -393,3 +393,88 @@ export function buildPanelSummaryInput({ question, replies, missing = [], contex
   };
   return { user: join(contextBlock(ctx), untrustedMessageBlock(question)) };
 }
+
+// ---------------------------------------------------------------------------
+// Group context for Otto (logistics) and Quinn (devil's advocate), trip-panel-spec §3.
+// The handler loads rows; these allow-list what the model sees. Neither ever takes a
+// ceiling: passing `ownCeilingUsd` at all (even null) throws, and assertNoPrivateFields()
+// rejects any ceiling-like key. The result goes into buildChatInput({ context }).
+// ---------------------------------------------------------------------------
+
+const clip = (s, n) => (s === null || s === undefined ? null : String(s).slice(0, n));
+
+function refuseCeiling(ownCeilingUsd, where) {
+  if (ownCeilingUsd !== undefined) throw new Error(`a ceiling must not be passed to ${where}`);
+}
+
+function publicPlace(p) {
+  if (!p) return null;
+  return { name: p.name ?? null, country: p.country ?? null };
+}
+
+/**
+ * Otto's context: charter shape, places, dates, the decision queue and approved options.
+ * @param {{ trip, charter, decisions: [{ title, type, status, priority, decideBy|decide_by, urgent,
+ *           place?: {name, country}, approvedOption?: {label, title, details} }] }} p
+ */
+export function buildLogisticsContext({ trip, charter, decisions = [], ownCeilingUsd }) {
+  refuseCeiling(ownCeilingUsd, 'logistics');
+  const ctx = {
+    trip: publicTrip(trip),
+    charter: publicCharter(charter),
+    queue: decisions.map((d) => ({
+      decision: clip(d.title, 120),
+      type: d.type ?? null,
+      status: d.status ?? null,
+      priority: d.priority ?? null,
+      decideBy: pick(d, 'decideBy', 'decide_by') ?? null,
+      urgent: !!d.urgent,
+      place: publicPlace(d.place),
+    })),
+    approvedOptions: decisions
+      .filter((d) => pick(d, 'approvedOption', 'approved_option'))
+      .map((d) => {
+        const o = pick(d, 'approvedOption', 'approved_option');
+        return { decision: clip(d.title, 120), type: d.type ?? null, place: publicPlace(d.place),
+          option: o.label ?? null, title: clip(o.title, 200), details: clip(o.details, 1500) };
+      }),
+  };
+  return assertNoPrivateFields(ctx);
+}
+
+/**
+ * Quinn's context: the charter, the current decision's options, published scores and the
+ * recommendation. Hard-limit flags are private and never included (only the filtered count).
+ * @param {{ trip, charter, decision: {title, type, status, round},
+ *           options: [{label, title, details, priceAmount, priceCurrency, priceBasis, usdSource}],
+ *           scoreTable?: [{ displayName, scores: {[label]: n}, reasons: {[label]: string[]} }],
+ *           recommendation?: { option, text, closeCall }, optionsRemovedForLimits?: number }} p
+ */
+export function buildDevilsAdvocateContext({ trip, charter, decision = null, options = [], scoreTable = [], recommendation = null, optionsRemovedForLimits = 0, ownCeilingUsd }) {
+  refuseCeiling(ownCeilingUsd, "devil's advocate");
+  const labels = options.map((o) => o.label);
+  for (const l of labels) if (!LABELS.includes(l)) throw new Error(`bad option label ${l}`);
+  const ctx = {
+    trip: publicTrip(trip),
+    charter: publicCharter(charter),
+    decision: decision ? { title: clip(decision.title, 120), type: decision.type ?? null, status: decision.status ?? null, round: decision.round ?? null } : null,
+    options: options.map((o) => ({
+      option: o.label,
+      title: clip(o.title, 200),
+      details: clip(o.details, 1500),
+      priceAmount: pick(o, 'priceAmount', 'price_amount') ?? null,
+      priceCurrency: pick(o, 'priceCurrency', 'price_currency') ?? null,
+      priceBasis: pick(o, 'priceBasis', 'price_basis') ?? null,
+    })),
+    publishedScores: scoreTable.map((r) => ({
+      displayName: r.displayName ?? null,
+      scores: Object.fromEntries(labels.map((l) => [l, r.scores?.[l] ?? null])),
+      reasons: Object.fromEntries(labels.map((l) => [l, [...(r.reasons?.[l] ?? [])].map((s) => clip(s, 200))])),
+    })),
+    recommendation: recommendation
+      ? { option: recommendation.option ?? null, text: clip(recommendation.text, 800), closeCall: !!recommendation.closeCall }
+      : null,
+    optionsRemovedForLimits: Number(optionsRemovedForLimits) || 0,
+  };
+  return assertNoPrivateFields(ctx);
+}

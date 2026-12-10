@@ -1,5 +1,5 @@
 # 0001. v1 architecture: static pages, a handful of Netlify Functions, Supabase with RLS
-Date: 2026-12-10 · Status: accepted (within the brief; no new services or frameworks)
+Date: 2026-12-10 · Status: accepted (within the brief; no new services or frameworks). Amended by [0002](0002-in-app-models-per-agent.md) for the model only: in-app calls use each trip agent's model, not Opus 5.5.
 
 ## Context
 The brief fixes the stack: plain HTML/JS, Netlify Functions for every Claude call, and Supabase for data and magic-link login. v1 must be small and reliable. Four developers will build it in parallel from one contract (`docs/plan/v1-contracts.md`). Verified constraints (T4, `docs/plan/v1-verification.md`): a Netlify synchronous function has a **60 s** limit that can't be changed. Background functions accept only 256 KB payloads. No live upstream is reachable from the build container, so every upstream must be mockable.

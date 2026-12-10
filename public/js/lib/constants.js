@@ -1,7 +1,21 @@
 // Shared constants. Used by the browser and by Netlify Functions. Pure: no DOM, no globals.
 // Source of truth: docs/plan/v1-contracts.md section 13.
 
-export const MODEL_ID = 'claude-opus-5-5';
+// One model per in-app agent kind (docs/plan/trip-panel-spec.md section 3). No Opus inside the app.
+export const AGENT_MODELS = Object.freeze({
+  facilitator: 'claude-sonnet-5-5', advocate: 'claude-sonnet-5-5', researcher: 'claude-sonnet-5-5',
+  logistics: 'claude-sonnet-5-5', devils_advocate: 'claude-sonnet-5-5',
+  budget_keeper: 'claude-haiku-5-5', weather_scout: 'claude-haiku-5-5'
+});
+/** The model for an agent kind. Throws on an unknown kind, so nothing silently falls back. */
+export function modelFor(agentKind) {
+  if (typeof agentKind !== 'string' || !Object.hasOwn(AGENT_MODELS, agentKind)) throw new Error(`unknown agent kind: ${String(agentKind)}`);
+  return AGENT_MODELS[agentKind];
+}
+export const AGENT_NAMES = Object.freeze({
+  facilitator: 'Maya', advocate: 'Remy', researcher: 'Nell', budget_keeper: 'Penny',
+  logistics: 'Otto', weather_scout: 'Skye', devils_advocate: 'Quinn'
+});
 export const DEMO_TRIP_ID = '00000000-0000-4000-8000-000000000001';
 export const REPO_URL = 'https://github.com/ranay2026/GroupTrip';
 

@@ -4,7 +4,7 @@ import { createConfigHandler } from '../../netlify/lib/handlers/config.mjs';
 import { createHarness } from '../helpers/fake-repo.mjs';
 import { get, call, makeRequest } from '../helpers/request.mjs';
 import { assertNoSecrets } from '../helpers/assert-privacy.mjs';
-import { MODEL_ID, DEMO_TRIP_ID, REPO_URL } from '../../public/js/lib/constants.js';
+import { AGENT_MODELS, DEMO_TRIP_ID, REPO_URL } from '../../public/js/lib/constants.js';
 
 const SERVICE = 'service-role-secret-value-for-test';
 const ANTHROPIC = 'anthropic-secret-value-for-test';
@@ -16,8 +16,9 @@ test('config returns only the allow-list, with the shared constants, and never a
   const handler = createConfigHandler(h.deps({ env }));
   const res = await get(handler, '/api/config', null);
   assert.equal(res.status, 200);
-  assert.deepEqual(Object.keys(res.body).sort(), ['demoTripId', 'model', 'repoUrl', 'supabasePublishableKey', 'supabaseUrl']);
-  assert.equal(res.body.model, MODEL_ID);
+  assert.deepEqual(Object.keys(res.body).sort(), ['demoTripId', 'models', 'repoUrl', 'supabasePublishableKey', 'supabaseUrl']);
+  assert.deepEqual(res.body.models, AGENT_MODELS);
+  assert.ok(!('model' in res.body));
   assert.equal(res.body.demoTripId, DEMO_TRIP_ID);
   assert.equal(res.body.repoUrl, REPO_URL);
   assert.equal(res.body.supabasePublishableKey, 'sb_publishable_testkey');

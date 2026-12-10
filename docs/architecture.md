@@ -13,9 +13,10 @@ Netlify Functions (netlify/functions/*.mjs, shared code in netlify/lib/)
   - hold ANTHROPIC_API_KEY and SUPABASE_SERVICE_ROLE_KEY (env only)
   - verify JWT -> membership -> role before any work; scrub ceilings from every model output
         |                         |                         |
-Supabase (Postgres + Auth)   Claude API (claude-opus-5-5)   Open-Meteo archive, Frankfurter
-  RLS on every table;          adaptive thinking, explicit     server-side only, cached
-  traveler_private owner-only  effort, JSON schema output      in Supabase
+Supabase (Postgres + Auth)   Claude API (per-agent model:    Open-Meteo archive, Frankfurter
+  RLS on every table;          Sonnet 5.5 / Haiku 5.5,         server-side only, cached
+  traveler_private owner-only  ADR 0002), adaptive thinking,   in Supabase
+                               explicit effort, JSON schema
 ```
 
 Key rules:
@@ -26,3 +27,4 @@ Key rules:
 
 ADRs:
 - [0001 v1 architecture](adr/0001-v1-architecture.md)
+- [0002 in-app models per agent](adr/0002-in-app-models-per-agent.md)

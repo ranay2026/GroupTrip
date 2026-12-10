@@ -41,7 +41,7 @@ test('keys are read only from the environment: no key-like literals in code or t
 
 test('the Claude call never uses a model other than the constant, and never sends removed parameters', () => {
   const src = readFileSync(join(root, 'netlify/lib/claude.mjs'), 'utf8');
-  assert.ok(src.includes('MODEL_ID'));
-  assert.ok(!/claude-(opus|sonnet|haiku)-[0-9]/.test(src), 'model id must come from constants.js');
+  assert.ok(src.includes('AGENT_MODELS'));
+  assert.ok(!/claude-(opus|sonnet|haiku)-[0-9]/.test(src), 'model ids must come from constants.js');
   assert.ok(!/budget_tokens|temperature|tool_choice|prefill/.test(src.replace(/\/\/.*$/gm, '')));
 });

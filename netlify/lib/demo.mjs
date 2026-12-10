@@ -5,7 +5,7 @@ import { DEMO_TRIP_ID } from '../../public/js/lib/constants.js';
 export { DEMO_TRIP_ID };
 export const DEFAULT_PER_VISITOR = 5;
 export const DEFAULT_GLOBAL = 200;
-export const DEMO_AGENT_KEYS = ['facilitator', 'researcher', 'weather_scout', 'budget_keeper'];
+export const DEMO_AGENT_KEYS = ['facilitator', 'researcher', 'weather_scout', 'budget_keeper', 'logistics', 'devils_advocate'];
 
 /** sha256(salt + ':' + todayUTC + ':' + ip) as hex. The raw IP is never stored or logged. */
 export function visitorHash(salt, todayUTC, ip) {
@@ -27,6 +27,8 @@ const CANNED = {
   researcher: 'This is a sample reply from the Researcher. I order the decisions by how fast they sell out, such as lodging first, then flights. These are typical booking windows, not guarantees. Sign up to chat freely.',
   weather_scout: 'This is a sample reply from the Weather Scout. I describe what is typical for your dates, based on the last ten years. It is never a forecast. Sign up to chat freely.',
   budget_keeper: 'This is a sample reply from the Budget Keeper. I convert prices to US dollars with the latest Frankfurter reference rate and always show both amounts. Sign up to chat freely.',
+  logistics: 'This is a sample reply from Logistics. I look for tight connections, long transfers and awkward check-in times, and suggest simple fixes. Sign up to chat freely.',
+  devils_advocate: 'This is a sample reply from the Devil\u2019s Advocate. I ask what could go wrong with a big decision and raise risks and questions. I never veto; only travelers decide. Sign up to chat freely.',
   advocate: 'This is a sample reply from a traveler’s advocate. In a real trip I argue for one traveler’s needs, and their private limits stay private. Sign up to chat freely.'
 };
 

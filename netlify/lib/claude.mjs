@@ -1,9 +1,9 @@
 // The only path to the Claude API. Official SDK, one call per request, structured JSON output.
-// Rules (contract 7.1, claude-api skill): model from constants.js, adaptive thinking by omitting `thinking`
+// Rules (contract 7.1, claude-api skill; trip-panel-spec 3): model passed in per agent (must be an AGENT_MODELS value), adaptive thinking by omitting `thinking`
 // (never budget_tokens, never disabled), explicit output_config.effort, output_config.format json_schema,
 // refusal check first, no prefill, no tools, no forced tool_choice, timeout 50 s, maxRetries 0.
 import Anthropic from '@anthropic-ai/sdk';
-import { MODEL_ID } from '../../public/js/lib/constants.js';
+import { AGENT_MODELS } from '../../public/js/lib/constants.js';
 import { ApiError } from './http.mjs';
 
 export const CLAUDE_TIMEOUT_MS = 50_000;
@@ -41,13 +41,14 @@ function isTimeout(err) {
 /**
  * One Claude call that must return JSON matching `schema`.
  * @param deps  { claude: { create(params) } }
- * @param opts  { system, user, schema, effort, maxTokens, validate? }
+ * @param opts  { model, system, user, schema, effort, maxTokens, validate? }  model is required and must be in AGENT_MODELS
  *   validate(parsed) -> { ok: true, value } | { ok: false }   (hand-written task validator)
  * @returns { data, usage }. On failure throws ApiError with .callStatus ('refusal'|'invalid_output'|'timeout'|'upstream_error') and .usage.
  */
-export async function callClaudeJson(deps, { system, user, schema, effort, maxTokens, validate }) {
+export async function callClaudeJson(deps, { model, system, user, schema, effort, maxTokens, validate }) {
+  if (typeof model !== 'string' || !Object.values(AGENT_MODELS).includes(model)) throw new Error('callClaudeJson: model must be one of AGENT_MODELS');
   const params = {
-    model: MODEL_ID,
+    model,
     max_tokens: maxTokens,
     system,
     messages: [{ role: 'user', content: user }],

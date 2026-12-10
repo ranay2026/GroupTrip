@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { callClaudeJson, createClaudeClient, CLAUDE_TIMEOUT_MS } from '../../netlify/lib/claude.mjs';
+import { AGENT_MODELS, modelFor, AGENT_NAMES } from '../../public/js/lib/constants.js';
 import { createFakeClaude, fakeMessage, refusalMessage, maxTokensMessage, timeoutError, assertCleanClaudeParams } from '../helpers/fake-claude.mjs';
 
-const opts = { system: 'You are a test.', user: '<trip_context>{}</trip_context>', schema: { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'], additionalProperties: false }, effort: 'low', maxTokens: 500 };
+const opts = { model: AGENT_MODELS.facilitator, system: 'You are a test.', user: '<trip_context>{}</trip_context>', schema: { type: 'object', properties: { reply: { type: 'string' } }, required: ['reply'], additionalProperties: false }, effort: 'low', maxTokens: 500 };
 const accept = (v) => (typeof v.reply === 'string' ? { ok: true, value: v } : { ok: false });
 
 test('sends exactly the contract request: model, effort, json_schema, no thinking, no prefill, no tools', async () => {
@@ -14,6 +15,27 @@ test('sends exactly the contract request: model, effort, json_schema, no thinkin
   assertCleanClaudeParams(claude.calls[0]);
   assert.equal(claude.calls[0].max_tokens, 500);
   assert.equal(claude.calls[0].output_config.effort, 'low');
+  assert.equal(claude.calls[0].model, 'claude-sonnet-5-5');
+});
+
+test('the model comes from opts.model; haiku agents get haiku; a missing, unknown or Opus model throws before any call', async () => {
+  const claude = createFakeClaude().queue({ reply: 'hi' });
+  await callClaudeJson({ claude }, { ...opts, model: modelFor('weather_scout') });
+  assert.equal(claude.calls[0].model, 'claude-haiku-5-5');
+  for (const model of [undefined, '', 'claude-opus-5-5', 'claude-sonnet-4-6', 'nope']) {
+    const c = createFakeClaude().queue({ reply: 'hi' });
+    await assert.rejects(callClaudeJson({ claude: c }, { ...opts, model }), /AGENT_MODELS/);
+    assert.equal(c.calls.length, 0);
+  }
+});
+
+test('constants: one model per kind, no Opus, modelFor throws on unknown kinds, seven display names', () => {
+  assert.deepEqual(Object.keys(AGENT_MODELS).sort(), ['advocate', 'budget_keeper', 'devils_advocate', 'facilitator', 'logistics', 'researcher', 'weather_scout']);
+  assert.deepEqual(Object.keys(AGENT_NAMES).sort(), Object.keys(AGENT_MODELS).sort());
+  assert.ok(Object.values(AGENT_MODELS).every((m) => /^claude-(sonnet|haiku)-5-5$/.test(m)));
+  assert.equal(modelFor('budget_keeper'), 'claude-haiku-5-5');
+  for (const k of ['opus', '', undefined, 'toString', '__proto__']) assert.throws(() => modelFor(k));
+  assert.ok(Object.isFrozen(AGENT_MODELS) && Object.isFrozen(AGENT_NAMES));
 });
 
 test('refusal check comes first: 422 agent_refused', async () => {

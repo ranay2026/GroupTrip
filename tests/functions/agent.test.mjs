@@ -81,7 +81,7 @@ test('advocate_argue: organizer or the traveler themselves; clean request; own c
   assertNoCeilings(userText(p), CEILINGS, 'argue prompt carries no ceiling, not even its own (N8)');
   assert.match(userText(p), /"costStance": "(firm|flexible|band_only)"/);
   const [row] = s.h.table('agent_outputs');
-  assert.equal(row.kind, 'advocate_argument'); assert.equal(row.member_id, me.memberId); assert.equal(row.model, 'claude-opus-5-5'); assert.equal(row.published, true);
+  assert.equal(row.kind, 'advocate_argument'); assert.equal(row.member_id, me.memberId); assert.equal(row.model, 'claude-sonnet-5-5'); assert.equal(row.published, true);
   const call = s.h.table('agent_calls')[0];
   assert.deepEqual([call.task, call.status, call.user_id, call.input_tokens, call.output_tokens], ['advocate_argue', 'ok', me.userId, 120, 60]);
   assert.equal((await s.t(s.w.members[2], { task: 'advocate_argue', memberId: me.memberId })).status, 403);
@@ -383,13 +383,13 @@ test('every attempt writes a ledger row with token counts and no content', async
   assert.ok(!JSON.stringify(s.h.logs).includes('secret'));
 });
 
-test('panel: start makes no Claude call; steps are advocates, researcher, then the facilitator summary; each step takes its own quota', async () => {
+test('panel: start makes no Claude call; steps are advocates, researcher, logistics, devils_advocate, then the facilitator summary; each step takes its own quota', async () => {
   const s = await setup();
   const me = s.w.members[1];
   const r = await s.t(me, { task: 'panel_start', question: 'Where should we eat?' });
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.steps.map((x) => [x.index, x.kind]), [[0, 'reply'], [1, 'reply'], [2, 'reply'], [3, 'reply'], [4, 'summary']]);
-  assert.deepEqual(r.body.steps.map((x) => x.agentKey), [...ids(s.w).map((i) => `advocate:${i}`), 'researcher', 'facilitator']);
+  assert.deepEqual(r.body.steps.map((x) => [x.index, x.kind]), [[0, 'reply'], [1, 'reply'], [2, 'reply'], [3, 'reply'], [4, 'reply'], [5, 'reply'], [6, 'summary']]);
+  assert.deepEqual(r.body.steps.map((x) => x.agentKey), [...ids(s.w).map((i) => `advocate:${i}`), 'researcher', 'logistics', 'devils_advocate', 'facilitator']);
   assert.ok(r.body.steps.every((x) => typeof x.label === 'string' && x.label));
   assert.equal(s.claude.calls.length, 0);
   assert.deepEqual(s.h.table('chat_messages').map((m) => [m.agent_key, m.role]), [['panel', 'user']]);
@@ -428,7 +428,7 @@ test('panel: replies run one request at a time, never see a ceiling, and the sum
   const sum = await s.t(me, { task: 'panel_summary', panelId });
   assert.equal(sum.status, 200);
   assert.deepEqual([sum.body.agentKey, sum.body.status, sum.body.answered], ['facilitator', 'done', 2]);
-  assert.deepEqual(sum.body.missing, [steps[2].agentKey, steps[3].agentKey]);
+  assert.deepEqual(sum.body.missing, steps.slice(2, 6).map((x) => x.agentKey));
   const text = userText(s.claude.lastCall());
   assert.match(text, /Answer from/);
   assert.equal(s.h.table('chat_messages').filter((m) => m.panel_id === panelId).length, 3);
@@ -446,7 +446,7 @@ test('panel: a failed reply leaves no row and the run can continue to the summar
   assert.equal((await s.t(me, { task: 'panel_reply', panelId, agentKey: steps[0].agentKey })).status, 502);
   s.claude.queue({ reply: 'Only the summary.' });
   const sum = await s.t(me, { task: 'panel_summary', panelId });
-  assert.equal(sum.body.answered, 0); assert.equal(sum.body.missing.length, 4);
+  assert.equal(sum.body.answered, 0); assert.equal(sum.body.missing.length, 6);
   assert.equal((await s.t(me, { task: 'panel_summary', panelId: '30000000-0000-4000-8000-0000000000aa' })).status, 404);
 });
 
@@ -554,8 +554,8 @@ test('C16 / AC-AG-18: panel_start refuses up front when used + reply steps + 1 w
   const s = await setup();
   const me = s.w.members[1];
   const t0 = Date.parse('2026-12-10T12:00:00Z');
-  // 4 reply steps (3 advocates + researcher) + 1 summary: 25 used fits (25 + 4 + 1 = 30), 26 does not
-  for (let i = 0; i < 25; i++) await s.h.repo.insertAgentCall({ user_id: me.userId, trip_id: s.w.tripId, task: 'chat', status: 'ok', created_at: new Date(t0 - 60000).toISOString() });
+  // 6 reply steps (3 advocates + researcher, logistics, devils_advocate) + 1 summary: 23 used fits (23 + 6 + 1 = 30), 24 does not
+  for (let i = 0; i < 23; i++) await s.h.repo.insertAgentCall({ user_id: me.userId, trip_id: s.w.tripId, task: 'chat', status: 'ok', created_at: new Date(t0 - 60000).toISOString() });
   const ok = await s.t(me, { task: 'panel_start', question: 'Fits?' });
   assert.equal(ok.status, 200);
   await s.h.repo.insertAgentCall({ user_id: me.userId, trip_id: s.w.tripId, task: 'chat', status: 'ok', created_at: new Date(t0 - 60000).toISOString() });
@@ -566,4 +566,30 @@ test('C16 / AC-AG-18: panel_start refuses up front when used + reply steps + 1 w
   assert.ok(over.body.retryAfterSeconds >= 1 && Number(over.headers.get('retry-after')) >= 1);
   assert.deepEqual([s.h.table('chat_messages').length, s.h.table('agent_calls').length], before, 'nothing inserted, no quota taken');
   assert.equal(s.claude.calls.length, 0);
+});
+
+test('the model is chosen per agent and saved or sent accordingly: sonnet for the panel, haiku for scout and keeper, no Opus', async () => {
+  const s = await setup();
+  const me = s.w.members[1];
+  const sent = [];
+  for (const key of ['facilitator', 'researcher', 'logistics', 'devils_advocate', 'weather_scout', 'budget_keeper', `advocate:${me.memberId}`]) {
+    s.claude.queue({ reply: 'ok' });
+    const r = await s.t(me, { task: 'chat', agentKey: key, message: 'hi' });
+    assert.equal(r.status, 200, key);
+    sent.push([key.split(':')[0], s.claude.lastCall().model]);
+  }
+  assert.deepEqual(sent, [['facilitator', 'claude-sonnet-5-5'], ['researcher', 'claude-sonnet-5-5'], ['logistics', 'claude-sonnet-5-5'],
+    ['devils_advocate', 'claude-sonnet-5-5'], ['weather_scout', 'claude-haiku-5-5'], ['budget_keeper', 'claude-haiku-5-5'], ['advocate', 'claude-sonnet-5-5']]);
+  for (const c of s.claude.calls) assertCleanClaudeParams(c);
+  assert.ok(s.h.table('agent_outputs').every((o) => !/opus/i.test(o.model)));
+});
+
+test('logistics and devils_advocate prompts carry group context only: no ceiling, no private flags', async () => {
+  const s = await setup();
+  const me = s.w.members[1];
+  for (const key of ['logistics', 'devils_advocate']) {
+    s.claude.queue({ reply: 'ok' });
+    assert.equal((await s.t(me, { task: 'chat', agentKey: key, message: 'risks?' })).status, 200);
+    assertNoCeilings(JSON.stringify(s.claude.lastCall()), [1763, 3182], key);
+  }
 });

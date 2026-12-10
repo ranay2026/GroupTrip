@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import { parseHash, matchRoute, tripHref, safeNext, redactInvite, inviteFromHash, isDefiniteJoinRefusal } from '../../public/js/lib/route-match.js';
 import { safeUrl } from '../../public/js/lib/dom.js';
 import { RESOURCES, groupResources } from '../../public/js/lib/resources.js';
-import { agentCards, chatPrivacyNote } from '../../public/js/lib/agents-info.js';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { AGENT_MODELS } from '../../public/js/lib/constants.js';
+import { agentCards, chatPrivacyNote, modelRows } from '../../public/js/lib/agents-info.js';
 
 test('matchRoute extracts params and rejects other shapes', () => {
   assert.deepEqual(matchRoute('/trip/:id/board/:decisionId', '#/trip/t1/board/d9'), { id: 't1', decisionId: 'd9' });
@@ -60,17 +64,43 @@ test('resources: https only, unique, grouped, no secrets, required sources prese
   for (const g of ['Weather', 'Currency', 'Login and data', 'Hosting and functions', 'AI']) assert.ok(groups.includes(g));
 });
 
-test('agent cards: own advocate first, ceiling text is private, four group agents last', () => {
+test('agent cards: spec display names, own advocate first, per-agent models, ceiling text private', () => {
   const members = [{ id: 'm1', display_name: 'Test Traveler A' }, { id: 'm2', display_name: 'Test Traveler B' }];
-  const cards = agentCards(members, 'm2', 'claude-opus-5-5');
-  assert.equal(cards[0].name, 'Your advocate');
+  const models = { facilitator: 'claude-sonnet-5-5', advocate: 'claude-sonnet-5-5', researcher: 'claude-sonnet-5-5',
+    logistics: 'claude-sonnet-5-5', devils_advocate: 'claude-sonnet-5-5', budget_keeper: 'claude-haiku-5-5', weather_scout: 'claude-haiku-5-5' };
+  const cards = agentCards(members, 'm2', models);
+  assert.equal(cards[0].name, 'Remy, your advocate');
   assert.match(cards[0].sees, /Other travelers never see it/);
-  assert.equal(cards[1].name, "Test Traveler A's advocate");
+  assert.equal(cards[1].name, "Remy, Test Traveler A's advocate");
   assert.match(cards[1].sees, /never shows anyone's budget ceiling/);
-  assert.deepEqual(cards.slice(-4).map((c) => c.name), ['Facilitator', 'Researcher', 'Weather Scout', 'Budget Keeper']);
-  assert.ok(cards.every((c) => c.model === 'claude-opus-5-5'));
+  assert.deepEqual(cards.slice(-6).map((c) => c.name), ['Maya, the Facilitator', 'Nell, the Researcher', 'Otto, Logistics',
+    "Quinn, the Devil's Advocate", 'Skye, the Weather Scout', 'Penny, the Budget Keeper']);
+  const byKey = Object.fromEntries(cards.map((c) => [c.key, c.model]));
+  assert.equal(byKey.facilitator, 'claude-sonnet-5-5');
+  assert.equal(byKey.weather_scout, 'claude-haiku-5-5');
+  assert.equal(byKey.budget_keeper, 'claude-haiku-5-5');
+  assert.equal(byKey.logistics, 'claude-sonnet-5-5');
+  assert.equal(byKey.devils_advocate, 'claude-sonnet-5-5');
+  assert.ok(cards.every((c) => c.model && !/opus/.test(c.model)));
   assert.equal(agentCards(members, null).filter((c) => c.own).length, 0);
+  assert.equal(agentCards(members, null).find((c) => c.key === 'weather_scout').model, AGENT_MODELS.weather_scout, 'falls back to AGENT_MODELS');
+  assert.equal(agentCards(members, null, {}).find((c) => c.key === 'budget_keeper').model, AGENT_MODELS.budget_keeper);
   assert.match(chatPrivacyNote(cards[1]), /won't share anyone's budget ceiling/);
+});
+
+test('modelRows lists every agent once with its own model', () => {
+  const rows = modelRows();
+  assert.equal(rows.length, 7);
+  assert.equal(rows.find((r) => r.kind === 'budget_keeper').model, 'claude-haiku-5-5');
+  assert.equal(rows.find((r) => r.kind === 'facilitator').model, 'claude-sonnet-5-5');
+});
+
+test('no Opus model id anywhere in public/', () => {
+  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
+  const root = fileURLToPath(new URL('../../public', import.meta.url));
+  for (const f of walk(root).filter((x) => /\.(js|html|css|json)$/.test(x))) {
+    assert.ok(!/claude-opus/i.test(readFileSync(f, 'utf8')), `${f} mentions claude-opus`);
+  }
 });
 
 test('N14: invite codes are redacted from URLs that servers see', () => {

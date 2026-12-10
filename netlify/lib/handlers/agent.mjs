@@ -9,7 +9,7 @@ import { loadCeilings, argueBudgetHint, scoreBudgetFacts } from '../ceilings.mjs
 import { scrubCeilings } from '../privacy.mjs';
 import { currentBy, currentArguments, loadGroupContext } from '../facts.mjs';
 import { takeQuota, finishQuota, quotaCaps, rateLimited } from '../quota.mjs';
-import { MODEL_ID, LEAD_DAYS } from '../../../public/js/lib/constants.js';
+import { LEAD_DAYS, AGENT_NAMES } from '../../../public/js/lib/constants.js';
 import { LIMITS } from '../../../public/js/lib/limits.js';
 import { urgentVotingEnds } from '../../../public/js/lib/booking.js';
 import { prepareCall, validateTaskOutput, parseAgentKey, resolveChatTask } from '../agents/tasks.mjs';
@@ -95,9 +95,10 @@ async function advocateArgue(ctx) {
   await reserve(ctx, 'advocate_argue');
   const ceilings = await loadCeilings(deps.db, trip.id);
   const built = buildAdvocateArgueInput({ trip, self: { memberId, displayName: target.display_name, answers }, ownBudgetHint: argueBudgetHint(ceilings.get(memberId) ?? null, answers.budget_band) });
-  const data = await runClaude(ctx, 'advocate_argue', prepareCall('advocate_argue', { user: built.user }), 'advocate_argue');
+  const prepared = prepareCall('advocate_argue', { user: built.user });
+  const data = await runClaude(ctx, 'advocate_argue', prepared, 'advocate_argue');
   const output = { memberId, ...scrub(ctx, data, ceilings) };
-  await deps.repo.insertAgentOutput({ trip_id: trip.id, member_id: memberId, kind: 'advocate_argument', output, published: true, model: MODEL_ID, created_by_user: user.id });
+  await deps.repo.insertAgentOutput({ trip_id: trip.id, member_id: memberId, kind: 'advocate_argument', output, published: true, model: prepared.model, created_by_user: user.id });
   return { memberId, output };
 }
 
@@ -114,9 +115,10 @@ async function facilitatorShapes(ctx) {
   await reserve(ctx, 'facilitator_shapes');
   const ceilings = await loadCeilings(deps.db, trip.id);
   const built = buildFacilitatorShapesInput({ trip, travelers });
-  const data = await runClaude(ctx, 'facilitator_shapes', prepareCall('facilitator_shapes', { user: built.user }), 'facilitator_shapes');
+  const prepared = prepareCall('facilitator_shapes', { user: built.user });
+  const data = await runClaude(ctx, 'facilitator_shapes', prepared, 'facilitator_shapes');
   const clean = scrub(ctx, data, ceilings);
-  const saved = await deps.repo.insertAgentOutput({ trip_id: trip.id, kind: 'facilitator_shapes', output: clean, published: true, model: MODEL_ID, created_by_user: user.id });
+  const saved = await deps.repo.insertAgentOutput({ trip_id: trip.id, kind: 'facilitator_shapes', output: clean, published: true, model: prepared.model, created_by_user: user.id });
   const rows = await deps.repo.replaceShapes(trip.id, clean.shapes.map((s, i) => ({ trip_id: trip.id, position: i + 1, title: s.title, summary: s.summary,
     who_gains: s.whoGains, who_gives: s.whoGives, trip_shape: s.tripShape, window_start_month: s.window.startMonth,
     window_end_month: s.window.endMonth, length_min_days: s.lengthDays.min, length_max_days: s.lengthDays.max,
@@ -143,11 +145,12 @@ async function advocateScore(ctx) {
     budgetFacts: scoreBudgetFacts(ceilings.get(memberId) ?? null, options, members.length),
     self: { memberId, displayName: target.display_name, answers: answers.find((a) => a.member_id === memberId) },
     options, activeMemberCount: members.length });
-  const data = await runClaude(ctx, 'advocate_score', prepareCall('advocate_score', { user: built.user }), 'advocate_score', { labels: built.labels });
+  const prepared = prepareCall('advocate_score', { user: built.user });
+  const data = await runClaude(ctx, 'advocate_score', prepared, 'advocate_score', { labels: built.labels });
   const clean = scrub(ctx, data, ceilings);
   const { output, flags } = splitAdvocateScores(clean, { memberId, round: decision.round, optionIdByLabel: Object.fromEntries(options.map((o) => [o.label, o.id])) });
   await deps.repo.insertAgentOutput({ trip_id: trip.id, decision_id: decision.id, round: decision.round, member_id: memberId, kind: 'advocate_scores',
-    output, published: false, model: MODEL_ID, created_by_user: user.id });
+    output, published: false, model: prepared.model, created_by_user: user.id });
   await deps.repo.replaceOptionFlags(decision.id, decision.round, memberId, flags.map((f) => ({ decision_id: decision.id, round: decision.round,
     option_id: f.optionId, member_id: memberId, codes: f.codes })));
   return { memberId, done: true }; // no scores, no flags (contract 8.3)
@@ -200,7 +203,8 @@ async function facilitatorTable(ctx) {
   const ceilings = await loadCeilings(deps.db, trip.id);
   const built = buildFacilitatorTableInput({ trip, charter: trip.charter, decision, travelers, options: opts, scoreRows, tally, computed,
     filteredCount: filteredList.length, activeMemberCount: members.length });
-  const words = scrub(ctx, await runClaude(ctx, 'facilitator_table', prepareCall('facilitator_table', { user: built.user }), 'facilitator_table',
+  const prepared = prepareCall('facilitator_table', { user: built.user });
+  const words = scrub(ctx, await runClaude(ctx, 'facilitator_table', prepared, 'facilitator_table',
     { compromiserHandles: built.compromiserHandles }), ceilings);
   const output = buildFacilitatorTableOutput({ round, options: opts, travelers, scoreRows, filtered: filteredList, computed, modelOutput: words, handles: built.handles });
 
@@ -209,7 +213,7 @@ async function facilitatorTable(ctx) {
   for (const r of current) {
     await deps.repo.updateAgentOutput(r.id, { published: true, output: { ...r.output, scores: r.output.scores.filter((s) => remainingIds.has(s.optionId)) } });
   }
-  await deps.repo.insertAgentOutput({ trip_id: trip.id, decision_id: decision.id, round, kind: 'facilitator_table', output, published: true, model: MODEL_ID, created_by_user: user.id });
+  await deps.repo.insertAgentOutput({ trip_id: trip.id, decision_id: decision.id, round, kind: 'facilitator_table', output, published: true, model: prepared.model, created_by_user: user.id });
   await deps.repo.updateDecision(decision.id, { status: 'voting', recommended_option_id: computed.recommendedOptionId });
   return { status: 'voting', output };
 }
@@ -257,7 +261,8 @@ async function chat(ctx) {
     .map((m) => ({ role: m.role, content: m.content }));
   const context = await loadGroupContext(deps, trip, { agentKind: parsed.kind, targetMemberId: parsed.memberId ?? null });
   const built = buildChatInput({ surface: 'chat', ownAdvocate: own, context, history, message, ...(own ? { ownCeilingUsd: ceilings.get(member.id) ?? null } : {}) });
-  const data = await runClaude(ctx, 'chat', prepareCall(taskKey, { agentKind: parsed.kind, user: built.user }), taskKey);
+  const prepared = prepareCall(taskKey, { agentKind: parsed.kind, user: built.user });
+  const data = await runClaude(ctx, 'chat', prepared, taskKey);
   const reply = scrub(ctx, data, ceilings, own ? member.id : null).reply;
   const t = deps.now();
   const rows = await deps.repo.insertChat([
@@ -273,9 +278,11 @@ async function panelSteps(ctx) {
   const { members, scoring } = await scoringMembers(ctx);
   void members;
   return [
-    ...scoring.map((m) => ({ agentKey: `advocate:${m.id}`, label: `${m.display_name}’s advocate`, kind: 'reply' })),
-    { agentKey: 'researcher', label: 'Researcher', kind: 'reply' },
-    { agentKey: 'facilitator', label: 'Facilitator', kind: 'summary' }
+    ...scoring.map((m) => ({ agentKey: `advocate:${m.id}`, label: `${AGENT_NAMES.advocate}, ${m.display_name}’s advocate`, kind: 'reply' })),
+    { agentKey: 'researcher', label: `${AGENT_NAMES.researcher}, the Researcher`, kind: 'reply' },
+    { agentKey: 'logistics', label: `${AGENT_NAMES.logistics}, Logistics`, kind: 'reply' },
+    { agentKey: 'devils_advocate', label: `${AGENT_NAMES.devils_advocate}, the Devil’s Advocate`, kind: 'reply' },
+    { agentKey: 'facilitator', label: `${AGENT_NAMES.facilitator}, the Facilitator`, kind: 'summary' }
   ].map((s, index) => ({ index, ...s }));
 }
 

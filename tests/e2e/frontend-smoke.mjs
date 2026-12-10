@@ -29,10 +29,12 @@ const apiStub = {
   facilitator_table: () => ({ status: 'voting', output: {} }),
   advocate_argue: (b) => ({ memberId: b.memberId, output: {} }),
   panel_start: () => ({ panelId: 'p-1', steps: [
-    { index: 0, agentKey: 'advocate:00000000-0000-4000-8000-0000000001a1', label: 'Your advocate', kind: 'reply' },
-    { index: 1, agentKey: 'advocate:00000000-0000-4000-8000-0000000001a2', label: 'Test Traveler B\'s advocate', kind: 'reply' },
-    { index: 2, agentKey: 'researcher', label: 'Researcher', kind: 'reply' },
-    { index: 3, agentKey: 'facilitator', label: 'Facilitator (last)', kind: 'summary' } ] }),
+    { index: 0, agentKey: 'advocate:00000000-0000-4000-8000-0000000001a1', label: 'Remy, your advocate', kind: 'reply' },
+    { index: 1, agentKey: 'advocate:00000000-0000-4000-8000-0000000001a2', label: 'Remy, Test Traveler B\'s advocate', kind: 'reply' },
+    { index: 2, agentKey: 'researcher', label: 'Nell, the Researcher', kind: 'reply' },
+    { index: 3, agentKey: 'logistics', label: 'Otto, Logistics', kind: 'reply' },
+    { index: 4, agentKey: 'devils_advocate', label: "Quinn, the Devil's Advocate", kind: 'reply' },
+    { index: 5, agentKey: 'facilitator', label: 'Maya, the Facilitator (last)', kind: 'summary' } ] }),
   panel_reply: (b) => (b.agentKey === 'researcher' ? { __status: 502 } : { agentKey: b.agentKey, status: 'done', reply: `Reply from ${b.agentKey}` }),
   panel_summary: () => ({ agentKey: 'facilitator', status: 'done', reply: 'Panel summary text', answered: 2, missing: ['researcher'] }),
   setup_decisions: () => ({ ok: true, decisions: [], datesOutsideWindow: false }),
@@ -44,7 +46,7 @@ const server = createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/api/config') {
     res.setHeader('content-type', 'application/json');
-    return res.end(JSON.stringify({ supabaseUrl: SB, supabasePublishableKey: 'stub-publishable-key', model: 'claude-opus-5-5', demoTripId: T, repoUrl: 'https://github.com/ranay2026/GroupTrip' }));
+    return res.end(JSON.stringify({ supabaseUrl: SB, supabasePublishableKey: 'stub-publishable-key', models: { facilitator: 'claude-sonnet-5-5', advocate: 'claude-sonnet-5-5', researcher: 'claude-sonnet-5-5', logistics: 'claude-sonnet-5-5', devils_advocate: 'claude-sonnet-5-5', budget_keeper: 'claude-haiku-5-5', weather_scout: 'claude-haiku-5-5' }, demoTripId: T, repoUrl: 'https://github.com/ranay2026/GroupTrip' }));
   }
   if (url.pathname === '/api/demo-chat') {
     apiCalls.push(`${req.method} ${url.pathname}`);
@@ -161,7 +163,7 @@ async function visit(page, path, waitFor) {
   const hrefs = await page.$$eval('#resources-root a', (as) => as.map((a) => a.href));
   check(hrefs.length > 20 && hrefs.every((h) => h.startsWith('https://')), `resources: ${hrefs.length} https links`);
   check(hrefs.includes('https://github.com/ranay2026/GroupTrip') && hrefs.includes('https://claude.ai/artifact/NTCut33EUofio3qY7ZNCXQ'), 'resources: repo and guide links');
-  check(t.includes('Model in use: claude-opus-5-5'), 'resources: model line from /api/config');
+  check(t.includes('Maya, the Facilitator: claude-sonnet-5-5') && t.includes('Penny, the Budget Keeper: claude-haiku-5-5') && t.includes('Skye, the Weather Scout: claude-haiku-5-5') && !t.includes('claude-opus'), 'resources: per-agent models from /api/config');
   check(problems.length === 0, `resources: no console errors ${problems.join(' | ')}`);
   await context.close();
 }
@@ -228,7 +230,9 @@ async function visit(page, path, waitFor) {
   await page.goto(`${base}/demo.html#/agents`);
   await page.waitForSelector('#agent-facilitator');
   t = await text(page);
-  check(t.includes('Model: claude-opus-5-5') && t.includes('Budget Keeper') && t.includes('Weather Scout'), 'demo agents: cards with model');
+  check(t.includes('Model: claude-sonnet-5-5') && t.includes('Model: claude-haiku-5-5') && !t.includes('claude-opus'), 'demo agents: cards with models');
+  check(['Maya, the Facilitator', 'Nell, the Researcher', 'Penny, the Budget Keeper', 'Otto, Logistics', 'Skye, the Weather Scout', "Quinn, the Devil's Advocate"].every((n) => t.includes(n)), 'demo agents: display names incl. Logistics and Devil\'s Advocate');
+  check((await page.locator('section:has(#agent-weather_scout)').innerText()).includes('Model: claude-haiku-5-5') && (await page.locator('section:has(#agent-facilitator)').innerText()).includes('Model: claude-sonnet-5-5'), 'demo agents: per-card models');
   check(t.includes('Whole panel is for signed-in trips.'), 'demo agents: panel disabled');
   const callsBefore = apiCalls.filter((c) => c.includes('/api/agent')).length;
   await page.click('#chat-btn-facilitator');
@@ -306,7 +310,7 @@ async function visit(page, path, waitFor) {
   await page.goto(`${base}/app.html#/trip/${PT}/agents`);
   await page.waitForSelector('#agent-facilitator');
   t = await text(page);
-  check(t.includes('Your advocate') && t.includes("Test Traveler B's advocate"), 'agents: own and other advocates');
+  check(t.includes('Remy, your advocate') && t.includes("Remy, Test Traveler B's advocate"), 'agents: own and other advocates');
   check(t.includes('Your answers and your private budget ceiling. Other travelers never see it.'), 'agents: own advocate can-see text');
   check(t.includes('AI agents can make mistakes. People decide.'), 'agents: note');
   await page.click('#mode-panel');
@@ -347,7 +351,7 @@ async function visit(page, path, waitFor) {
   await page.click('#ask-panel');
   await page.waitForSelector('text=Summary from the facilitator', { timeout: 8000 });
   const seq = apiLog.filter((c) => c.path === '/api/agent').map((c) => c.name === 'panel_reply' ? `reply:${c.body.agentKey.replace(/.*0000000001/, '')}` : c.name);
-  check(JSON.stringify(seq) === JSON.stringify(['panel_start', 'reply:a1', 'reply:a2', 'reply:researcher', 'panel_summary']), `panel: sequence is start, replies in order, summary last (${seq.join(' > ')})`);
+  check(JSON.stringify(seq) === JSON.stringify(['panel_start', 'reply:a1', 'reply:a2', 'reply:researcher', 'reply:logistics', 'reply:devils_advocate', 'panel_summary']), `panel: sequence is start, replies in order, summary last (${seq.join(' > ')})`);
   t = await text(page);
   check(t.includes('No answer') && t.includes('Panel summary text') && t.includes('Saved for you only.'), 'panel: failed reply shows "No answer", summary still arrives');
 

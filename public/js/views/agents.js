@@ -2,6 +2,7 @@
 import { el, clear } from '../lib/dom.js';
 import { loadAnswers, loadPanels } from '../data.js';
 import { agentTask } from '../api.js';
+import { AGENT_MODELS } from '../lib/constants.js';
 import { agentCards, chatPrivacyNote, AGENTS_NOTE } from '../lib/agents-info.js';
 import { agentLabel, groupPanels, panelSteps, counter, friendlyError } from '../lib/format.js';
 import { LIMITS } from '../lib/limits.js';
@@ -13,7 +14,7 @@ import { mountView } from '../components/view-kit.js';
 import { announce } from '../page.js';
 
 export function render(root, ctx) {
-  const model = (ctx.config && ctx.config.model) || '';
+  const models = (ctx.config && ctx.config.models) || AGENT_MODELS;
   const locale = userLocale();
   let mode = 'chat';
   let chatSlot;
@@ -44,7 +45,7 @@ export function render(root, ctx) {
     return el('section', { class: 'card', 'aria-labelledby': `agent-${card.key}` },
       el('h2', { id: `agent-${card.key}` }, card.name),
       el('p', {}, el('strong', {}, 'Role: '), card.role),
-      model ? el('p', {}, el('strong', {}, 'Model: '), model) : null,
+      card.model ? el('p', {}, el('strong', {}, 'Model: '), card.model) : null,
       el('p', {}, el('strong', {}, 'What it can see: '), card.sees),
       el('button', {
         type: 'button', class: 'btn secondary', id: `chat-btn-${card.key}`, 'aria-label': `Chat with ${card.name}`,
@@ -68,7 +69,7 @@ export function render(root, ctx) {
         if (s.kind === 'summary') {
           const res = await agentTask('panel_summary', { tripId: ctx.tripId, panelId });
           replies.appendChild(el('h3', {}, 'Summary from the facilitator'));
-          replies.appendChild(replyBubble('Facilitator', res.reply));
+          replies.appendChild(replyBubble(agentLabel('facilitator'), res.reply));
         } else {
           const res = await agentTask('panel_reply', { tripId: ctx.tripId, panelId, agentKey: s.agentKey });
           replies.appendChild(replyBubble(agentLabel(s.agentKey, members, d.memberId), res.reply));
@@ -76,7 +77,7 @@ export function render(root, ctx) {
         progress.set(s.agentKey, 'done');
       } catch {
         progress.set(s.agentKey, 'failed');
-        if (s.kind === 'summary') replies.appendChild(el('p', { class: 'muted' }, 'No answer from the facilitator this time.'));
+        if (s.kind === 'summary') replies.appendChild(el('p', { class: 'muted' }, 'No answer from Maya this time.'));
       }
     }
     holder.appendChild(el('p', { class: 'muted small' }, 'Saved for you only.'));
@@ -135,7 +136,7 @@ export function render(root, ctx) {
           el('h3', {}, p.question),
           el('p', { class: 'muted small' }, formatDateTime(p.createdAt, locale)),
           p.replies.map((r) => replyBubble(agentLabel(r.agentKey, d.members, d.memberId), r.content)),
-          p.summary ? el('div', {}, el('h4', {}, 'Summary from the facilitator'), replyBubble('Facilitator', p.summary.content)) : null,
+          p.summary ? el('div', {}, el('h4', {}, 'Summary from the facilitator'), replyBubble(agentLabel('facilitator'), p.summary.content)) : null,
           incomplete ? el('div', {}, el('p', { class: 'muted' }, 'This panel did not finish.'),
             el('button', {
               type: 'button', class: 'btn secondary small',
@@ -161,7 +162,7 @@ export function render(root, ctx) {
   }
 
   function build(d) {
-    const cards = agentCards(d.activeMembers, d.memberId, model);
+    const cards = agentCards(d.activeMembers, d.memberId, models);
     chatSlot = el('div', { id: 'chat-slot' });
     panelSlot = el('div', { id: 'panel-slot', 'aria-live': 'polite' });
     const modeFieldset = el('fieldset', {},

@@ -231,24 +231,31 @@ export function friendlyError(err, fallback = 'Something went wrong. Try again.'
   return err.message && typeof err.message === 'string' && err.message.length < 140 ? err.message : fallback;
 }
 
-/** Label for an agent chat key. */
+const GROUP_AGENT_LABELS = {
+  facilitator: 'Maya, the Facilitator',
+  researcher: 'Nell, the Researcher',
+  logistics: 'Otto, Logistics',
+  devils_advocate: "Quinn, the Devil's Advocate",
+  weather_scout: 'Skye, the Weather Scout',
+  budget_keeper: 'Penny, the Budget Keeper',
+};
+
+/** Label for an agent chat key (display names from docs/plan/trip-panel-spec.md). */
 export function agentLabel(agentKey, members = [], myMemberId = null) {
-  if (agentKey === 'facilitator') return 'Facilitator';
-  if (agentKey === 'researcher') return 'Researcher';
-  if (agentKey === 'weather_scout') return 'Weather Scout';
-  if (agentKey === 'budget_keeper') return 'Budget Keeper';
+  if (Object.hasOwn(GROUP_AGENT_LABELS, agentKey)) return GROUP_AGENT_LABELS[agentKey];
   if (typeof agentKey === 'string' && agentKey.startsWith('advocate:')) {
     const id = agentKey.slice('advocate:'.length);
-    if (id === myMemberId) return 'Your advocate';
+    if (id === myMemberId) return 'Remy, your advocate';
     const m = members.find((x) => x.id === id);
-    return m ? `${m.display_name}'s advocate` : 'An advocate';
+    return m ? `Remy, ${m.display_name}'s advocate` : 'Remy, an advocate';
   }
   return 'Agent';
 }
 
 /**
  * Panel steps built on the client for resuming a saved panel (same order as panel_start):
- * one advocate reply per answered member, then the researcher, then the facilitator summary.
+ * one advocate reply per answered member, then researcher, logistics, devil's advocate,
+ * then the facilitator summary last.
  */
 export function panelSteps(members, answeredMemberIds, myMemberId = null) {
   const answered = new Set(answeredMemberIds || []);
@@ -258,8 +265,10 @@ export function panelSteps(members, answeredMemberIds, myMemberId = null) {
     const agentKey = `advocate:${m.id}`;
     steps.push({ agentKey, label: agentLabel(agentKey, members, myMemberId), kind: 'reply' });
   }
-  steps.push({ agentKey: 'researcher', label: 'Researcher', kind: 'reply' });
-  steps.push({ agentKey: 'facilitator', label: 'Facilitator (last)', kind: 'summary' });
+  for (const agentKey of ['researcher', 'logistics', 'devils_advocate']) {
+    steps.push({ agentKey, label: agentLabel(agentKey), kind: 'reply' });
+  }
+  steps.push({ agentKey: 'facilitator', label: `${agentLabel('facilitator')} (last)`, kind: 'summary' });
   return steps.map((s, index) => ({ index, ...s }));
 }
 

@@ -112,12 +112,18 @@ test('friendlyError returns short safe text', () => {
   assert.match(friendlyError({ code: 'rate_limited', retryAfterSeconds: 600 }), /10 min/);
 });
 
-test('agent labels and panel steps follow the contract order (advocates, researcher, facilitator last)', () => {
+test('agent labels and panel steps follow the contract order (advocates, researcher, logistics, devils advocate, facilitator last)', () => {
   const members = [{ id: 'm1', display_name: 'Test Traveler A' }, { id: 'm2', display_name: 'Test Traveler B' }, { id: 'm3', display_name: 'Test Traveler C' }];
-  assert.equal(agentLabel('advocate:m1', members, 'm1'), 'Your advocate');
-  assert.equal(agentLabel('advocate:m2', members, 'm1'), "Test Traveler B's advocate");
+  assert.equal(agentLabel('advocate:m1', members, 'm1'), 'Remy, your advocate');
+  assert.equal(agentLabel('facilitator'), 'Maya, the Facilitator');
+  assert.equal(agentLabel('researcher'), 'Nell, the Researcher');
+  assert.equal(agentLabel('logistics'), 'Otto, Logistics');
+  assert.equal(agentLabel('devils_advocate'), "Quinn, the Devil's Advocate");
+  assert.equal(agentLabel('weather_scout'), 'Skye, the Weather Scout');
+  assert.equal(agentLabel('budget_keeper'), 'Penny, the Budget Keeper');
+  assert.equal(agentLabel('advocate:m2', members, 'm1'), "Remy, Test Traveler B's advocate");
   const steps = panelSteps(members, ['m1', 'm3'], 'm1');
-  assert.deepEqual(steps.map((s) => s.agentKey), ['advocate:m1', 'advocate:m3', 'researcher', 'facilitator']);
+  assert.deepEqual(steps.map((s) => s.agentKey), ['advocate:m1', 'advocate:m3', 'researcher', 'logistics', 'devils_advocate', 'facilitator']);
   assert.equal(steps.at(-1).kind, 'summary');
   assert.equal(steps[0].kind, 'reply');
   assert.equal(progressText(3, 6), '3 of 6 done');

@@ -23,7 +23,7 @@ export async function currentArguments(repo, tripId) {
 const argOf = (row) => (row ? { priorities: row.output.priorities, dealbreakers: row.output.dealbreakers, argument: row.output.argument } : null);
 
 /**
- * Group-visible context for one agent kind ('advocate' | 'facilitator' | 'researcher' | 'weather_scout' | 'budget_keeper').
+ * Group-visible context for one agent kind ('advocate' | 'facilitator' | 'researcher' | 'logistics' | 'devils_advocate' | 'weather_scout' | 'budget_keeper').
  * Display names and decision text are data, escaped later by the prompt builder.
  */
 export async function loadGroupContext(deps, trip, { agentKind, targetMemberId = null }) {
@@ -67,6 +67,34 @@ export async function loadGroupContext(deps, trip, { agentKind, targetMemberId =
   if (agentKind === 'researcher') {
     return { ...base, queue: decisions.map((d) => ({ type: d.type, priority: d.priority, decideBy: d.decide_by,
       urgent: d.urgent, status: d.status, leadDays: LEAD_DAYS[d.type], why: d.why ?? null })) };
+  }
+
+  if (agentKind === 'logistics') {
+    // Charter shape, places, dates, the decision queue and approved options. No ceilings, no scores.
+    const approved = [];
+    for (const d of decisions.filter((x) => x.status === 'approved' && x.final_option_id)) {
+      const o = (await repo.listOptions(d.id, d.round)).find((x) => x.id === d.final_option_id);
+      if (o) approved.push({ decision: d.title, type: d.type, option: { title: o.title, details: o.details ?? null } });
+    }
+    return { ...base,
+      places: decisions.filter((d) => d.place).map((d) => ({ decision: d.title, place: { name: d.place.name, country: d.place.country } })),
+      queue: decisions.map((d) => ({ type: d.type, title: d.title, priority: d.priority, decideBy: d.decide_by, status: d.status })),
+      approvedOptions: approved };
+  }
+
+  if (agentKind === 'devils_advocate') {
+    // The charter, the current decision's options, published scores and the recommendation. No ceilings, no filter reasons by person.
+    const active = decisions.find((d) => ACTIVE_DECISION_STATUSES.includes(d.status));
+    let activeDecision = null;
+    if (active) {
+      const [options, outs] = await Promise.all([repo.listOptions(active.id, active.round),
+        repo.listAgentOutputs(trip.id, { kind: 'facilitator_table', decision_id: active.id })]);
+      const table = outs[0] ? outs[0].output : null;
+      activeDecision = { type: active.type, title: active.title, status: active.status, round: active.round,
+        options: options.filter((o) => !o.filtered).map((o) => ({ label: o.label, title: o.title, details: o.details ?? null })),
+        publishedTable: table, recommendedOptionId: active.recommended_option_id ?? null };
+    }
+    return { ...base, activeDecision };
   }
 
   if (agentKind === 'weather_scout') {

@@ -25,7 +25,10 @@
   <main id="main" tabindex="-1">
     <h1 id="page-title" tabindex="-1">Resources</h1>
     <p>Where our information comes from. Booking windows are typical, not a guarantee. Weather is historical, not a forecast.</p>
-    <p id="model-line" class="muted" hidden></p>
+    <section id="model-line" aria-labelledby="models-h" hidden>
+      <h2 id="models-h">Models in use</h2>
+      <ul id="model-list"></ul>
+    </section>
     <div id="resources-root"></div>
   </main>
   <div id="status" class="visually-hidden" role="status" aria-live="polite"></div>
