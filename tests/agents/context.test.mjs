@@ -13,24 +13,61 @@ function between(text, tag) {
   return m ? m[1] : null;
 }
 
-test('own advocate: own ceiling only inside <private_to_this_advocate>, no other ceiling anywhere', () => {
-  const { user } = C.buildAdvocateScoreInput({
+test('advocate_score: no ceiling anywhere; the private block holds only fits facts, no digits (N8)', () => {
+  const { user, labels } = C.buildAdvocateScoreInput({
     trip: TRIP, charter: CHARTER, decision: { type: 'hotel', title: 'Hotel' },
     self: { memberId: M.a, displayName: 'Test Traveler A', answers: answersRow(M.a) },
-    ownCeilingUsd: CEILINGS.get(M.a), options: OPTIONS, activeMemberCount: 3,
+    budgetFacts: { A: { fits: true }, B: { fits: false }, C: { fits: 'unknown' } }, options: OPTIONS, activeMemberCount: 3,
   });
-  assertNoCeiling(user, others(M.a));
+  assert.deepEqual(labels, ['A', 'B', 'C']);
+  assertNoCeiling(user, all);
   const priv = between(user, 'private_to_this_advocate');
-  assert.ok(priv.includes('2417'));
-  assertNoCeiling(user.replace(priv, ''), all);
+  assert.deepEqual(JSON.parse(priv).fitsYourTravelersBudget, { A: true, B: false, C: 'unknown' });
+  assert.doesNotMatch(priv, /\d/, 'the private block carries no number at all');
+  assert.doesNotMatch(user, /budgetCeilingUsdPerPerson/);
 });
 
-test('own advocate with no ceiling says so and carries no number (AC-CH-12)', () => {
-  const { user } = C.buildAdvocateArgueInput({
-    trip: TRIP, self: { memberId: M.c, displayName: 'Test Traveler C', answers: answersRow(M.c) }, ownCeilingUsd: null,
-  });
-  assert.match(between(user, 'private_to_this_advocate'), /gave no ceiling/);
-  assertNoCeiling(user, all);
+test('advocate_argue: no ceiling anywhere; the private block holds only the cost stance (N8)', () => {
+  for (const costStance of C.COST_STANCES) {
+    const { user } = C.buildAdvocateArgueInput({
+      trip: TRIP, self: { memberId: M.c, displayName: 'Test Traveler C', answers: answersRow(M.c) }, ownBudgetHint: { costStance },
+    });
+    const priv = between(user, 'private_to_this_advocate');
+    assert.equal(JSON.parse(priv).costStance, costStance);
+    assert.doesNotMatch(priv, /\d/);
+    assertNoCeiling(user, all);
+  }
+});
+
+test('group-visible advocate tasks refuse a ceiling and malformed budget facts (N8)', () => {
+  const self = { memberId: M.a, displayName: 'Test Traveler A', answers: answersRow(M.a) };
+  const score = (extra) => C.buildAdvocateScoreInput({ trip: TRIP, charter: CHARTER, decision: { type: 'hotel', title: 'Hotel' },
+    self, options: OPTIONS.slice(0, 2), activeMemberCount: 3, ...extra });
+  const argue = (extra) => C.buildAdvocateArgueInput({ trip: TRIP, self, ...extra });
+  const ok = { A: { fits: true }, B: { fits: 'no_ceiling' } };
+  // An exact ceiling (even null) is never accepted for these tasks.
+  assert.throws(() => score({ budgetFacts: ok, ownCeilingUsd: 2417 }), /must not/);
+  assert.throws(() => score({ budgetFacts: ok, ownCeilingUsd: null }), /must not/);
+  assert.throws(() => argue({ ownBudgetHint: { costStance: 'firm' }, ownCeilingUsd: 2417 }), /must not/);
+  assert.throws(() => argue({ ownBudgetHint: { costStance: 'firm' }, ownCeilingUsd: null }), /must not/);
+  // Facts are required and are a closed enum: no numbers, no extra keys, exact option coverage.
+  assert.throws(() => score({}), /budgetFacts is required/);
+  assert.throws(() => score({ budgetFacts: { A: { fits: true } } }), /exactly options/);
+  assert.throws(() => score({ budgetFacts: { ...ok, C: { fits: true } } }), /exactly options/);
+  assert.throws(() => score({ budgetFacts: { A: { fits: 2417 }, B: { fits: true } } }), /fits/);
+  assert.throws(() => score({ budgetFacts: { A: { fits: true, headroom: 300 }, B: { fits: true } } }), /fits/);
+  assert.throws(() => score({ budgetFacts: { A: { fits: 'yes' }, B: { fits: true } } }), /fits/);
+  assert.throws(() => argue({}), /ownBudgetHint is required/);
+  assert.throws(() => argue({ ownBudgetHint: { costStance: 'firm', ceiling: 2417 } }), /costStance/);
+  assert.throws(() => argue({ ownBudgetHint: { costStance: 2417 } }), /costStance/);
+  assert.ok(score({ budgetFacts: ok }).user);
+});
+
+test('own-advocate chat is the only builder that carries the exact ceiling', () => {
+  const own = C.buildChatInput({ surface: 'chat', ownAdvocate: true, message: 'What is my limit?', ownCeilingUsd: 2417 });
+  assert.ok(between(own.user, 'private_to_this_advocate').includes('2417'));
+  const none = C.buildChatInput({ surface: 'chat', ownAdvocate: true, message: 'Hi', ownCeilingUsd: null });
+  assert.match(between(none.user, 'private_to_this_advocate'), /gave no ceiling/);
 });
 
 test('ceiling arguments are refused where the contract forbids them', () => {
@@ -41,9 +78,7 @@ test('ceiling arguments are refused where the contract forbids them', () => {
   assert.throws(() => C.buildChatInput({ surface: 'panel', ownAdvocate: true, message: 'q', ownCeilingUsd: 2417 }), /must not/);
   assert.throws(() => C.buildChatInput({ surface: 'chat', ownAdvocate: false, message: 'q', ownCeilingUsd: 2417 }), /must not/);
   assert.throws(() => C.buildChatInput({ surface: 'demo', ownAdvocate: true, message: 'q', ownCeilingUsd: 2417 }), /must not/);
-  assert.throws(() => C.buildAdvocateArgueInput({ trip: TRIP, self: { answers: {} }, ownCeilingUsd: -5 }), /positive/);
-  const own = C.buildChatInput({ surface: 'chat', ownAdvocate: true, message: 'What is my limit?', ownCeilingUsd: 2417 });
-  assert.ok(between(own.user, 'private_to_this_advocate').includes('2417'));
+  assert.throws(() => C.buildChatInput({ surface: 'chat', ownAdvocate: true, message: 'q', ownCeilingUsd: -5 }), /positive/);
 });
 
 test('a stray ceiling field in group context is rejected, raw answer rows are allow-listed', () => {

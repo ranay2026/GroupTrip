@@ -31,7 +31,7 @@ test('Phase 2 round: advocates score, facilitator explains, nothing private reac
   for (const t of TRAVELERS) {
     const input = C.buildAdvocateScoreInput({
       trip: TRIP, charter: CHARTER, decision: { type: 'hotel', title: 'Hotel' },
-      self: { ...t, answers: answersRow(t.memberId) }, ownCeilingUsd: CEILINGS.get(t.memberId),
+      self: { ...t, answers: answersRow(t.memberId) }, budgetFacts: { A: { fits: true }, B: { fits: true } },
       options: remaining, activeMemberCount: 3,
     });
     const call = prepareCall('advocate_score', { user: input.user, schemaOpts: { labels: input.labels } });
@@ -42,10 +42,11 @@ test('Phase 2 round: advocates score, facilitator explains, nothing private reac
     flags.push(...split.flags.map((f) => ({ ...f, memberId: t.memberId })));
   }
 
-  // Each advocate call saw its own ceiling and no other.
+  // No advocate scoring call saw any ceiling, not even its own (N8): only fits facts.
   TRAVELERS.forEach((t, i) => {
     const sent = claude.calls[i].messages[0].content;
-    assertNoCeiling(sent, all.filter((v) => v !== CEILINGS.get(t.memberId)));
+    assertNoCeiling(sent, all);
+    assert.match(sent, /fitsYourTravelersBudget/);
     assert.equal(claude.calls[i].output_config.effort, 'low');
     assert.equal(claude.calls[i].max_tokens, 3000);
     assert.equal(claude.calls[i].messages.length, 1, 'no prefill');

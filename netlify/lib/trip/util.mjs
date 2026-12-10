@@ -48,3 +48,21 @@ export function normalizeCode(raw) {
   const c = raw.toUpperCase().replace(/[\s-]/g, '');
   return new RegExp(`^[${INVITE_ALPHABET}]{8}$`).test(c) ? c : null;
 }
+
+/**
+ * Appends a log row unless a matching one exists (retries after a failed write must not duplicate it).
+ * `same(existingRow)` narrows the match (for example the same round). A unique-index conflict (23505) also counts as "exists".
+ * decision_log is append-only, so this is check-then-insert: two simultaneous first writers can still both insert
+ * (a partial unique index would close that; see the hand-off).
+ */
+export async function logOnce(repo, row, same = () => true) {
+  const existing = await repo.listLogs(row.trip_id, row.kind, row.decision_id);
+  if (existing.some(same)) return false;
+  try {
+    await repo.insertLog(row);
+  } catch (err) {
+    if (err && err.code === '23505') return false;
+    throw err;
+  }
+  return true;
+}

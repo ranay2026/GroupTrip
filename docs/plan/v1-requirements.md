@@ -567,3 +567,4 @@ Out of scope: WAF, bot detection, penetration tests by third parties.
 7. Budget bands for v1 (shared with the group; USD per person, whole trip): Budget = under $1,000 · Mid-range = $1,000–2,500 · Comfortable = $2,500–5,000 · Splurge = over $5,000.
 8. GitHub repo link (footer and Resources): https://github.com/ranay2026/GroupTrip
 9. Demo chat responses return the remaining replies for the visitor today (UX shows "{n} of 5 free demo replies left today").
+10. Security N8 (main session): advocates in group-visible tasks (Phase 1 argue, Phase 2 score) no longer receive the exact ceiling. They get code-computed facts (fits yes/no/unknown, firm/flexible). Only the private chat with your own advocate sees the number. A manually entered USD price is "unknown" for advocates; they flag it only if it's clearly above the traveler's shared budget band. This still satisfies "agents see it": the server-side agent logic uses the ceiling, the model just doesn't echo it.

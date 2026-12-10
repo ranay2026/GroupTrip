@@ -193,6 +193,74 @@ test('refresh: a tie after the deadline stays closed for the organizer; no deadl
   assert.equal((await s.trip()).charter_status, 'voting');
 });
 
+test('refresh never auto-locks after the organizer closed voting or resolved a tie, even when the deadline has passed', async () => {
+  const manual = await setup();
+  await manual.t(manual.w.organizer, { action: 'open_voting', votingDeadline: '2026-12-12', commitmentDeadline: '2027-02-01' });
+  await vote(manual.t, manual.w.organizer, [manual.rows[2].id]);
+  assert.equal((await manual.t(manual.w.organizer, { action: 'close_voting' })).status, 200); // closed early by hand
+  manual.h.setNow(Date.parse('2026-12-14T09:00:00Z'));
+  assert.equal((await manual.t(manual.w.members[2], { action: 'refresh' })).body.changed, false);
+  assert.equal((await manual.trip()).charter_status, 'voting_closed', 'the organizer chooses the date when pressing Lock');
+  assert.equal(manual.h.table('decision_log').length, 0);
+
+  const tie = await setup();
+  await tie.t(tie.w.organizer, { action: 'open_voting', votingDeadline: '2026-12-12', commitmentDeadline: '2027-02-01' });
+  await vote(tie.t, tie.w.organizer, [tie.rows[0].id]);
+  await vote(tie.t, tie.w.members[1], [tie.rows[1].id]);
+  tie.h.setNow(Date.parse('2026-12-14T09:00:00Z'));
+  assert.equal((await tie.t(tie.w.members[2], { action: 'refresh' })).body.changed, true); // the sweep closes it (tie)
+  assert.equal((await tie.t(tie.w.organizer, { action: 'resolve_tie', shapeId: tie.rows[1].id })).status, 200);
+  assert.equal((await tie.t(tie.w.members[2], { action: 'refresh' })).body.changed, false);
+  assert.equal((await tie.trip()).charter_status, 'voting_closed', 'a resolved tie is not locked automatically');
+  assert.equal(tie.h.table('decision_log').length, 0);
+});
+
+test('simultaneous refreshes after the deadline: exactly one closes and locks, one log entry, the rest report changed:false', async () => {
+  const { h, w, rows, t, trip } = await setup();
+  await t(w.organizer, { action: 'open_voting', votingDeadline: '2026-12-12', commitmentDeadline: '2027-02-01' });
+  await vote(t, w.organizer, [rows[2].id]);
+  await vote(t, w.members[1], [rows[2].id]);
+  h.setNow(Date.parse('2026-12-13T00:01:00Z'));
+  const rs = await Promise.all([w.organizer, w.members[1], w.members[2], w.members[2], w.organizer].map((who) => t(who, { action: 'refresh' })));
+  assert.ok(rs.every((r) => r.status === 200));
+  assert.equal(rs.filter((r) => r.body.changed).length, 1);
+  assert.equal((await trip()).charter_status, 'locked');
+  assert.equal(h.table('decision_log').filter((l) => l.kind === 'charter_locked').length, 1);
+});
+
+test('compare-and-set: two simultaneous close_voting or lock_charter calls give one 200 and one 409 wrong_state', async () => {
+  const { h, w, rows, t, trip } = await setup();
+  await t(w.organizer, { action: 'open_voting' });
+  await vote(t, w.organizer, [rows[0].id]);
+  const closes = await Promise.all([t(w.organizer, { action: 'close_voting' }), t(w.organizer, { action: 'close_voting' })]);
+  assert.deepEqual(closes.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(closes.find((r) => r.status === 409).body.error.code, 'wrong_state');
+  const locks = await Promise.all([t(w.organizer, { action: 'lock_charter', commitmentDeadline: '2027-02-01' }), t(w.organizer, { action: 'lock_charter', commitmentDeadline: '2027-02-01' })]);
+  assert.deepEqual(locks.map((r) => r.status).sort(), [200, 409]);
+  assert.equal((await trip()).charter_status, 'locked');
+  assert.equal(h.table('decision_log').filter((l) => l.kind === 'charter_locked').length >= 1, true);
+});
+
+test('lock_charter write order: the log entry is written before the status flip and is not duplicated on a retry', async () => {
+  const { h, w, rows, t, trip } = await setup();
+  await t(w.organizer, { action: 'open_voting' });
+  await vote(t, w.organizer, [rows[0].id]);
+  await t(w.organizer, { action: 'close_voting' });
+  // the status flip fails once (a failed write after the log entry)
+  const realUpdate = h.db.update;
+  let failed = false;
+  h.db.update = async (table, where, patch) => {
+    if (table === 'trips' && patch.charter_status === 'locked' && !failed) { failed = true; throw new Error('boom'); }
+    return realUpdate(table, where, patch);
+  };
+  assert.equal((await t(w.organizer, { action: 'lock_charter', commitmentDeadline: '2027-02-01' })).status, 500);
+  assert.equal((await trip()).charter_status, 'voting_closed');
+  assert.equal(h.table('decision_log').length, 1, 'the log entry went first');
+  assert.equal((await t(w.organizer, { action: 'lock_charter', commitmentDeadline: '2027-02-01' })).status, 200, 'the retry converges');
+  assert.equal(h.table('decision_log').length, 1, 'no duplicate on retry');
+  assert.equal((await trip()).charter_status, 'locked');
+});
+
 test('set_commitment: in or out until the commitment deadline, then deadline_passed; can be changed before it', async () => {
   const { h, w, t } = await setup({ status: 'locked' });
   await h.repo.updateTrip(w.tripId, { commitment_deadline: '2027-02-01' });

@@ -141,14 +141,18 @@ test('no salt (or a short one) means canned replies only, and nothing is counted
   }
 });
 
-test('no visitor IP fails closed with a canned reply; the header is the fallback for context.ip', async () => {
-  const { handler, claude } = await setup();
-  const noIp = await call(handler, makeRequest({ path: '/api/demo-chat', body: { agentKey: 'facilitator', message: 'hi' } }), {});
-  assert.equal(noIp.body.canned, true);
-  assert.equal(noIp.body.reason, 'unavailable');
-  assert.equal(claude.calls.length, 0);
-  const viaHeader = await call(handler, makeRequest({ path: '/api/demo-chat', body: { agentKey: 'facilitator', message: 'hi' }, headers: { 'x-nf-client-connection-ip': '203.0.113.5' } }), {});
-  assert.equal(viaHeader.body.canned, false);
+test('N15: the visitor IP comes only from context.ip. The client-controlled header is ignored and a missing IP shares one bucket', async () => {
+  const { handler, claude, h } = await setup();
+  const viaHeader = (ip) => call(handler, makeRequest({ path: '/api/demo-chat', body: { agentKey: 'facilitator', message: 'hi' }, headers: { 'x-nf-client-connection-ip': ip, 'x-forwarded-for': ip } }), {});
+  // rotating the header does not give a fresh allowance: all of these land in the one shared bucket
+  for (let i = 1; i <= 5; i++) assert.equal((await viaHeader(`203.0.113.${i}`)).body.canned, false);
+  const sixth = await viaHeader('203.0.113.99');
+  assert.equal(sixth.body.canned, true);
+  assert.equal(sixth.body.reason, 'visitor_cap');
+  assert.equal(claude.calls.length, 5);
+  // a real context.ip is a different bucket
+  assert.equal((await chat(handler, { agentKey: 'facilitator', message: 'hi' }, '198.51.100.7')).body.canned, false);
+  assert.ok(!JSON.stringify([h.table('demo_chat_usage'), h.logs]).includes('203.0.113'), 'no raw IP stored or logged');
 });
 
 test('Claude errors, refusals and timeouts give a canned reply and the quota is NOT refunded', async () => {

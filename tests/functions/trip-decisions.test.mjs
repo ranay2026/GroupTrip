@@ -339,6 +339,86 @@ test('organizer_decide: not allowed mid-voting unless the decide-by date has pas
   assert.equal((await t(w.organizer, { action: 'organizer_decide', decisionId: d.id, optionId: a.id })).body.error.code, 'wrong_state', 'closed decisions stay closed');
 });
 
+// Write-order tests (contract 6.1): a failed write leaves the action re-runnable, and the retry converges.
+function failOnce(h, table, match) {
+  const real = h.db.update;
+  let done = false;
+  h.db.update = async (tbl, where, patch) => {
+    if (tbl === table && !done && match(patch, where)) { done = true; throw new Error('boom'); }
+    return real(tbl, where, patch);
+  };
+}
+
+test('close_round veto path: a failed status flip can be retried; options are not duplicated and the veto is logged once', async () => {
+  const s = await setup();
+  const { h, w, t } = s;
+  const { d } = await votingDecision(s);
+  await t(w.members[1], { action: 'cast_decision_vote', decisionId: d.id, vote: 'veto', reason: 'The beach is too far away' });
+  failOnce(h, 'decisions', (patch) => patch.status === 'collecting');
+  assert.equal((await t(w.organizer, { action: 'close_round', decisionId: d.id })).status, 500);
+  assert.equal((await h.repo.getDecision(d.id)).status, 'voting', 'status flips last');
+  assert.equal((await h.repo.listOptions(d.id, 2)).length, 1);
+  const r = await t(w.organizer, { action: 'close_round', decisionId: d.id });
+  assert.deepEqual([r.status, r.body.status, r.body.round], [200, 'collecting', 2]);
+  assert.equal((await h.repo.listOptions(d.id, 2)).length, 1, 'carried over once');
+  assert.equal(h.table('decision_log').filter((l) => l.kind === 'round_vetoed').length, 1);
+});
+
+test('close_round approve path: compromises and the log entry go before the flip; a retry adds neither twice', async () => {
+  const s = await setup();
+  const { h, w, t } = s;
+  const { d } = await votingDecision(s);
+  await t(w.organizer, { action: 'cast_decision_vote', decisionId: d.id, vote: 'approve' });
+  await t(w.members[1], { action: 'cast_decision_vote', decisionId: d.id, vote: 'approve' });
+  failOnce(h, 'decisions', (patch) => patch.status === 'approved');
+  assert.equal((await t(w.organizer, { action: 'close_round', decisionId: d.id })).status, 500);
+  assert.equal((await h.repo.getDecision(d.id)).status, 'voting');
+  assert.equal(h.table('compromises').length, 1);
+  assert.equal(h.table('decision_log').filter((l) => l.kind === 'decision_approved').length, 1);
+  assert.equal((await t(w.organizer, { action: 'close_round', decisionId: d.id })).body.status, 'approved');
+  assert.equal(h.table('compromises').length, 1);
+  assert.equal(h.table('decision_log').filter((l) => l.kind === 'decision_approved').length, 1);
+});
+
+test('compare-and-set: two simultaneous close_round calls give one 200 and one 409, and one log entry', async () => {
+  const s = await setup();
+  const { h, w, t } = s;
+  const { d } = await votingDecision(s);
+  await t(w.organizer, { action: 'cast_decision_vote', decisionId: d.id, vote: 'approve' });
+  await t(w.members[1], { action: 'cast_decision_vote', decisionId: d.id, vote: 'approve' });
+  const rs = await Promise.all([t(w.organizer, { action: 'close_round', decisionId: d.id }), t(w.organizer, { action: 'close_round', decisionId: d.id })]);
+  assert.deepEqual(rs.map((r) => r.status).sort(), [200, 409]);
+  assert.equal((await h.repo.getDecision(d.id)).status, 'approved');
+});
+
+test('setup_decisions: the trip dates are written before the decisions, so a failed decisions insert can be retried', async () => {
+  const { h, w, t } = await setup();
+  const body = { action: 'setup_decisions', tripId: w.tripId, startDate: '2027-01-10', endDate: '2027-01-20', types: ['hotel'] };
+  const real = h.db.insert;
+  let failed = false;
+  h.db.insert = async (table, rows) => { if (table === 'decisions' && !failed) { failed = true; throw new Error('boom'); } return real(table, rows); };
+  assert.equal((await t(w.organizer, body)).status, 500);
+  assert.equal((await h.repo.getTrip(w.tripId)).start_date, '2027-01-10', 'dates first');
+  assert.equal((await h.repo.listDecisions(w.tripId)).length, 0);
+  assert.equal((await t(w.organizer, body)).status, 200, 'the retry is accepted');
+  assert.equal((await h.repo.listDecisions(w.tripId)).length, 1);
+  assert.equal(h.table('decision_log').filter((l) => l.kind === 'dates_outside_window').length, 1, 'logged once');
+});
+
+test('organizer_decide: an option can be approved only from voting or organizer_call (brief decision 6); an overdue decision can still be skipped', async () => {
+  for (const status of ['collecting', 'comparing']) {
+    const s = await setup();
+    const { h, w, t } = s;
+    const { d, a } = await votingDecision(s, { decide_by: '2026-12-09' });
+    await h.repo.updateDecision(d.id, { status });
+    const r = await t(w.organizer, { action: 'organizer_decide', decisionId: d.id, optionId: a.id });
+    assert.equal(r.status, 409, status); assert.equal(r.body.error.code, 'wrong_state');
+    assert.equal((await h.repo.getDecision(d.id)).status, status);
+    assert.equal(h.table('compromises').length, 0);
+    assert.equal((await t(w.organizer, { action: 'organizer_decide', decisionId: d.id, optionId: null })).body.status, 'skipped');
+  }
+});
+
 test('no response and no log entry in the decision flow contains any ceiling', async () => {
   const s = await setup();
   const { d } = await votingDecision(s);

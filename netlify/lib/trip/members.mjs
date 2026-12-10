@@ -3,6 +3,10 @@ import { ApiError, invalidInput, notFound, wrongState } from '../http.mjs';
 import { validDisplayName, validTripName, validText } from '../../../public/js/lib/validate.js';
 import { LIMITS } from '../../../public/js/lib/limits.js';
 import { isoNow, uuidField, newInviteCode, normalizeCode } from './util.mjs';
+import { takeHourly } from '../quota.mjs';
+
+// N11: join attempts per user per hour. Counted with the atomic quota ledger (task 'join'), before the invite code is looked up.
+export const JOIN_PER_HOUR = 10;
 
 const inviteConflict = (err) => err && (err.code === '23505' || err.name === 'DbError' && err.code === '23505');
 
@@ -56,6 +60,7 @@ export const joinTrip = {
   auth: 'user',
   async run(ctx) {
     const { repo } = ctx.deps;
+    await takeHourly(ctx.deps, { userId: ctx.user.id, task: 'join', perHour: JOIN_PER_HOUR });
     const code = normalizeCode(ctx.body.code);
     const invite = code ? await repo.getInviteByCode(code) : null;
     const trip = invite ? await repo.getTrip(invite.trip_id) : null;
@@ -68,7 +73,14 @@ export const joinTrip = {
     if (mine && mine.removed_at) throw new ApiError(404, 'invite_invalid', 'That invite link is not valid.');
     if (trip.charter_status === 'locked') throw new ApiError(409, 'trip_locked', 'This trip has already locked its charter.');
     if (all.filter((m) => !m.removed_at).length >= LIMITS.maxTravelers) throw new ApiError(409, 'trip_full', 'This trip is full.');
-    await repo.insertMember({ trip_id: trip.id, user_id: ctx.user.id, display_name: profile.display_name, role: 'traveler' });
+    try {
+      await repo.insertMember({ trip_id: trip.id, user_id: ctx.user.id, display_name: profile.display_name, role: 'traveler' });
+    } catch (err) {
+      // The count above is only a fast path. The database trigger is the real guard (QA BUG-1): SQLSTATE GT010 'trip_full'.
+      if (err && err.code === 'GT010') throw new ApiError(409, 'trip_full', 'This trip is full.');
+      if (err && err.code === '23505') return { tripId: trip.id, alreadyMember: true }; // two simultaneous joins by the same user
+      throw err;
+    }
     return { tripId: trip.id };
   }
 };

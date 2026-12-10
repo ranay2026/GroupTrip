@@ -148,3 +148,45 @@ test('weather input validation: unknown action, bad ids, demo trip', async () =>
   const demo = await h.repo.insertTrip({ name: 'Demo', is_demo: true });
   assert.equal((await post(handler, '/api/weather', w.organizer.token, { action: 'geocode', tripId: demo.id, query: 'Lisbon' })).body.error.code, 'demo_read_only');
 });
+
+test('N12: geocode is limited to 60 per user per hour (429 + Retry-After, no upstream call); other users and later hours are fine', async () => {
+  const { h, w, f, handler } = await setup();
+  const go = (who) => post(handler, '/api/weather', who.token, { action: 'geocode', tripId: w.tripId, query: 'Lisbon' });
+  for (let i = 0; i < 60; i++) assert.equal((await go(w.organizer)).status, 200);
+  const calls = f.calls.length;
+  const over = await go(w.organizer);
+  assert.equal(over.status, 429);
+  assert.equal(over.body.error.code, 'rate_limited');
+  assert.ok(Number(over.headers.get('retry-after')) >= 1);
+  assert.equal(f.calls.length, calls, 'no upstream call when limited');
+  assert.equal((await go(w.members[1])).status, 200, 'the limit is per user');
+  h.setNow(Date.parse('2026-12-10T12:00:00Z') + 3_700_000);
+  assert.equal((await go(w.organizer)).status, 200);
+});
+
+test('N12: only cache misses count toward the 10 per hour fetch limit; cached summaries are free', async () => {
+  const { h, w, d, f, handler } = await setup();
+  const sum = () => post(handler, '/api/weather', w.organizer.token, { action: 'summary', tripId: w.tripId, decisionId: d.id });
+  for (let i = 0; i < 10; i++) {
+    await h.repo.updateDecision(d.id, { place: { ...PLACE, latitude: 10 + i } });
+    assert.equal((await sum()).status, 200, `miss ${i + 1}`);
+  }
+  await h.repo.updateDecision(d.id, { place: { ...PLACE, latitude: 10 } }); // cached again
+  const before = f.calls.length;
+  assert.equal((await sum()).status, 200, 'a cache hit is not limited');
+  assert.equal(f.calls.length, before);
+  await h.repo.updateDecision(d.id, { place: { ...PLACE, latitude: 40 } }); // an 11th new place
+  const over = await sum();
+  assert.equal(over.status, 429);
+  assert.equal(f.calls.length, before, 'no archive request when limited');
+});
+
+test('N13: a client-supplied action text is never logged; unknown actions log as "unknown"', async () => {
+  const { h, w, handler } = await setup();
+  const res = await post(handler, '/api/weather', w.organizer.token, { action: 'SECRET-CLIENT-TEXT-123', tripId: w.tripId });
+  assert.equal(res.status, 400);
+  assert.ok(!JSON.stringify(h.logs).includes('SECRET-CLIENT-TEXT'));
+  assert.equal(h.logs.info.at(-1).action, 'unknown');
+  await post(handler, '/api/weather', w.organizer.token, { action: 'geocode', tripId: w.tripId, query: 'Lisbon' });
+  assert.equal(h.logs.info.at(-1).action, 'geocode');
+});

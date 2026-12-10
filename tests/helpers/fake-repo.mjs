@@ -71,6 +71,14 @@ export function createMemoryDb({ now = () => FIXED_NOW } = {}) {
     }
   };
   const out = (rows) => rows.map((r) => structuredClone(r));
+  // Emulates the guard_trip_capacity trigger: at most 10 active members per trip, SQLSTATE GT010 'trip_full'.
+  // Like the real trigger it runs on insert and on updates that make a member active in a (new) trip.
+  const guardCapacity = (row, old) => {
+    if (row.removed_at != null) return;
+    if (old && old.removed_at == null && old.trip_id === row.trip_id) return;
+    const n = T('trip_members').filter((m) => m.trip_id === row.trip_id && m.removed_at == null && m.id !== row.id).length;
+    if (n >= 10) throw new DbError('GT010');
+  };
   const db = {
     users,
     log,
@@ -94,12 +102,14 @@ export function createMemoryDb({ now = () => FIXED_NOW } = {}) {
     async insert(table, rows) {
       const made = rows.map((r) => fresh(table, r));
       for (const r of made) checkUnique(table, r, null);
-      T(table).push(...made);
+      if (table === 'trip_members') for (const r of made) { guardCapacity(r, null); T(table).push(r); }
+      else T(table).push(...made);
       log.push({ table, op: 'insert' });
       return out(made);
     },
     async update(table, where, patch) {
       const hit = T(table).filter((r) => matches(r, where));
+      if (table === 'trip_members') for (const r of hit) guardCapacity({ ...r, ...structuredClone(patch) }, r);
       for (const r of hit) Object.assign(r, structuredClone(patch));
       if (hit.length) log.push({ table, op: 'update' });
       return out(hit);
@@ -122,6 +132,8 @@ export function createMemoryDb({ now = () => FIXED_NOW } = {}) {
       return out(gone);
     },
     async rpc(fn, args) {
+      if (fn === 'agent_quota_take') return quotaTake(args);
+      if (fn === 'agent_quota_finish') return quotaFinish(args);
       if (fn !== 'demo_chat_take') throw new DbError('42883');
       const today = ts().slice(0, 10);
       const cutoff = new Date(Date.parse(`${today}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
@@ -140,6 +152,45 @@ export function createMemoryDb({ now = () => FIXED_NOW } = {}) {
     }
   };
   const dir0 = (order) => order[0][1];
+
+  // Same semantics as public.agent_quota_take / agent_quota_finish (supabase/setup/01_schema.sql). The body has no await, so like the
+  // SQL advisory lock it is serialized: parallel calls can never pass the same stale count.
+  const CHAT_FAMILY = ['chat', 'panel_reply', 'panel_summary'];
+  function quotaTake({ p_user_id: userId, p_trip_id: tripId, p_task: task, p_hourly_cap: hourly, p_daily_cap: daily, p_global_daily_cap: global }) {
+    if (!userId || !task || task.length > 64) throw new DbError('22023');
+    if ([hourly, daily, global].some((c) => c == null || !Number.isInteger(c) || c < 0)) throw new DbError('22023');
+    const nowMs = Date.parse(ts());
+    const dayMs = Date.parse(`${ts().slice(0, 10)}T00:00:00Z`);
+    for (const r of T('agent_calls')) if (r.status === 'pending' && Date.parse(r.created_at) < nowMs - 300000) r.status = 'timeout';
+    const isChat = CHAT_FAMILY.includes(task);
+    const inDay = T('agent_calls').filter((r) => Date.parse(r.created_at) >= dayMs);
+    const vGlobal = inDay.length;
+    const vDaily = inDay.filter((r) => r.user_id === userId).length;
+    const hourRows = T('agent_calls').filter((r) => r.user_id === userId && CHAT_FAMILY.includes(r.task) && Date.parse(r.created_at) >= nowMs - 3600000);
+    const vHourly = hourRows.length;
+    const oldest = hourRows.length ? Math.min(...hourRows.map((r) => Date.parse(r.created_at))) : null;
+    const toDayEnd = Math.ceil((dayMs + 86400000 - nowMs) / 1000);
+    let reason = null;
+    let retry = 0;
+    if (vGlobal >= global) { reason = 'global_cap'; retry = toDayEnd; }
+    if (vDaily >= daily && (reason === null || toDayEnd > retry)) { reason = 'daily_cap'; retry = toDayEnd; }
+    if (isChat && vHourly >= hourly) {
+      const r = oldest === null ? 3600 : Math.ceil((oldest + 3600000 - nowMs) / 1000);
+      if (reason === null || r > retry) { reason = 'hourly_cap'; retry = r; }
+    }
+    if (reason) return { allowed: false, reason, retryAfterSeconds: Math.max(1, retry) };
+    const row = fresh('agent_calls', { user_id: userId, trip_id: tripId, task, status: 'pending' });
+    T('agent_calls').push(row);
+    log.push({ table: 'agent_calls', op: 'insert' });
+    return { allowed: true, callId: row.id, remaining: { hourly: isChat ? hourly - vHourly - 1 : null, daily: daily - vDaily - 1, global: global - vGlobal - 1 } };
+  }
+  function quotaFinish({ p_call_id: id, p_status: status, p_input_tokens: inTok, p_output_tokens: outTok }) {
+    if (id == null || !['ok', 'refusal', 'invalid_output', 'timeout', 'upstream_error'].includes(status) || (inTok ?? 0) < 0 || (outTok ?? 0) < 0) throw new DbError('22023');
+    const row = T('agent_calls').find((r) => r.id === id && ['pending', 'timeout'].includes(r.status));
+    if (!row) return false;
+    Object.assign(row, { status, input_tokens: inTok ?? null, output_tokens: outTok ?? null });
+    return true;
+  }
   return { db, tables };
 }
 

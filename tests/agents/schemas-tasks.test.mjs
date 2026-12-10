@@ -64,9 +64,9 @@ test('enums match public/js/lib/constants.js when it exists', async (t) => {
 
 test('task table matches the §7.1 effort / max_tokens / ceilings table', () => {
   const expected = {
-    advocate_argue: ['low', 3000, 'own'],
+    advocate_argue: ['low', 3000, 'facts'],
     facilitator_shapes: ['medium', 5000, 'none'],
-    advocate_score: ['low', 3000, 'own'],
+    advocate_score: ['low', 3000, 'facts'],
     facilitator_table: ['medium', 4000, 'none'],
     researcher_why: ['low', 2500, 'none'],
     chat_own_advocate: ['low', 2000, 'own'],

@@ -38,3 +38,6 @@ Add dated bullets when you learn something durable. No secrets and no personal d
 - 2026-12-10: The recommendation, close call (≥ 95% of top), favoring top compromisers and the compromiser set are computed in `scoring.mjs`. The facilitator model only writes words, and its compromiser set must match exactly.
 - 2026-12-10: `node --test <dir>` fails on Node 22. Use `node --test tests/agents/*.test.mjs` or `npm test`.
 - 2026-12-10: Live evals: `node tests/evals/run-evals.mjs [--dry-run]`. Not run in CI. The fixture build is checked by `tests/agents/evals-fixtures.test.mjs`.
+- 2026-12-10 (N8): Only `chat_own_advocate` gets the exact ceiling (`ownCeilingUsd`). `advocate_argue` and `advocate_score` publish to the group, so they take number-free facts from `ceilings.mjs`: `ownBudgetHint: { costStance: firm|flexible|band_only }` and `budgetFacts: { [label]: { fits: true|false|'unknown'|'no_ceiling' } }`. Builders throw on any `ownCeilingUsd` there (even null) and validate the facts as closed enums. No "headroom" level: it would let an injected rule pin the ceiling to a range around an attacker-chosen price.
+- 2026-12-10: Other agents edit and commit in this tree at the same time. Never `git stash` to compare baselines; use a throwaway `git worktree` in the scratchpad instead.
+

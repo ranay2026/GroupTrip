@@ -1,6 +1,6 @@
 // /api/trip actions: Phase 2 (Decision board). Hard limits are checked in code with the real numbers.
 import { ApiError, invalidInput, wrongState, forbidden } from '../http.mjs';
-import { dateField, isoNow, uuidField } from './util.mjs';
+import { dateField, isoNow, uuidField, logOnce } from './util.mjs';
 import { buildQueue, addDays, daysBetween, urgentVotingEnds, isOverdue } from '../../../public/js/lib/booking.js';
 import { DECISION_TYPES, ACTIVE_DECISION_STATUSES, CLOSED_DECISION_STATUSES, OPTION_LABELS } from '../../../public/js/lib/constants.js';
 import { LIMITS } from '../../../public/js/lib/limits.js';
@@ -53,10 +53,12 @@ export const setupDecisions = {
     if (opens && !types.includes('limited_inventory_stay')) throw invalidInput('bookingOpensOn', 'Only for a limited-inventory stay.');
     const queue = buildQueue(types, start, today, opens);
     const outside = outsideWindow(start, end, trip.charter && trip.charter.window);
+    // Write order (contract 6.1): trip dates and log first, the decisions last. The "already set up" check above only
+    // sees the decisions, so a retry after a failed write is accepted and converges.
+    await deps.repo.updateTrip(trip.id, { start_date: start, end_date: end, dates_outside_window: outside });
+    if (outside) await logOnce(deps.repo, { trip_id: trip.id, kind: 'dates_outside_window', entry: { startDate: start, endDate: end, window: trip.charter.window } });
     const rows = await deps.repo.insertDecisions(queue.map((q) => ({ trip_id: trip.id, type: q.type, title: q.type, priority: q.priority,
       decide_by: q.decideBy, booking_opens_on: q.bookingOpensOn, urgent: q.urgent, status: 'queued', round: 1 })));
-    await deps.repo.updateTrip(trip.id, { start_date: start, end_date: end, dates_outside_window: outside });
-    if (outside) await deps.repo.insertLog({ trip_id: trip.id, kind: 'dates_outside_window', entry: { startDate: start, endDate: end, window: trip.charter.window } });
     return { decisions: rows.map((r) => ({ id: r.id, type: r.type, priority: r.priority, decideBy: r.decide_by, urgent: r.urgent })), datesOutsideWindow: outside };
   }
 };
@@ -75,8 +77,11 @@ export const startDecision = {
   }
 };
 
+const LOST_RACE = 'That is not possible at this stage of the decision.';
+
+/** Log entry for a closed decision, written once per decision and kind (a retry does not duplicate it). */
 async function logClosed(ctx, kind, decision, patch, extra) {
-  await ctx.deps.repo.insertLog({ trip_id: ctx.trip.id, decision_id: decision.id, kind, entry: { type: decision.type, title: decision.title,
+  await logOnce(ctx.deps.repo, { trip_id: ctx.trip.id, decision_id: decision.id, kind, entry: { type: decision.type, title: decision.title,
     round: decision.round, closedRule: patch.closed_rule, chosenOption: null, votes: { approve: 0, veto: 0 }, vetoes: [], compromises: [], agentOutputIds: [], ...extra } });
 }
 
@@ -85,8 +90,8 @@ export const skipDecision = {
   async run(ctx) {
     requireOpen(ctx.decision);
     const patch = { status: 'skipped', closed_rule: 'skipped', closed_at: isoNow(ctx) };
-    await ctx.deps.repo.updateDecision(ctx.decision.id, patch);
     await logClosed(ctx, 'decision_skipped', ctx.decision, patch, {});
+    if (!(await ctx.deps.repo.updateDecisionIf(ctx.decision.id, ctx.decision.status, patch))) throw wrongState(LOST_RACE);
     return {};
   }
 };
@@ -236,8 +241,10 @@ async function approve(ctx, decision, option, closedRule, compromises) {
   const thisRound = votes.filter((v) => v.round === decision.round && activeIds.has(v.member_id));
   const closedAt = isoNow(ctx);
   const patch = { status: 'approved', final_option_id: option.id, closed_rule: closedRule, closed_at: closedAt };
-  await deps.repo.updateDecision(decision.id, patch);
-  await deps.repo.insertCompromises(compromises.map((c) => ({ trip_id: trip.id, decision_id: decision.id, member_id: c.memberId, on_what: c.onWhat })));
+  // Write order (contract 6.1): compromises and the log entry first (each skipped if already written), the status flip
+  // last as compare-and-set on the status read at the start, so a failed write can be retried and a lost race changes nothing more.
+  const haveCompromises = (await deps.repo.listCompromises(trip.id)).some((c) => c.decision_id === decision.id);
+  if (!haveCompromises) await deps.repo.insertCompromises(compromises.map((c) => ({ trip_id: trip.id, decision_id: decision.id, member_id: c.memberId, on_what: c.onWhat })));
   await logClosed(ctx, 'decision_approved', { ...decision }, patch, {
     chosenOption: money(option),
     votes: { approve: thisRound.filter((v) => v.vote === 'approve').length, veto: thisRound.filter((v) => v.vote === 'veto').length },
@@ -245,6 +252,7 @@ async function approve(ctx, decision, option, closedRule, compromises) {
     compromises: compromises.map((c) => ({ memberId: c.memberId, displayName: nameOf.get(c.memberId) || '', onWhat: c.onWhat })),
     agentOutputIds: currentBy(outs, (r) => `${r.kind}|${r.member_id}|${r.round}`).filter((r) => r.published).map((r) => r.id)
   });
+  if (!(await deps.repo.updateDecisionIf(decision.id, decision.status, patch))) throw wrongState(LOST_RACE);
 }
 
 async function currentTable(ctx, decision) {
@@ -267,19 +275,24 @@ export const closeRound = {
 
     if (vetoes.length) {
       if (decision.round === 1) {
+        // Idempotent (contract 6.1): carry the options over only if round + 1 has none yet, log the veto once for this round,
+        // and flip the status last as compare-and-set. A retry after a failed write converges instead of hitting the unique label index.
         const names = new Map((await deps.repo.listMembers(trip.id)).map((m) => [m.id, m.display_name]));
-        await deps.repo.insertLog({ trip_id: trip.id, decision_id: decision.id, kind: 'round_vetoed',
-          entry: { round: decision.round, vetoes: vetoes.map((v) => ({ displayName: names.get(v.member_id) || '', reason: v.reason })) } });
         const keep = options.filter((o) => !o.filtered && o.id !== decision.recommended_option_id);
-        await deps.repo.insertOptions(keep.map((o, i) => ({ decision_id: decision.id, trip_id: trip.id, round: decision.round + 1, label: OPTION_LABELS[i],
+        const nextRound = await deps.repo.listOptions(decision.id, decision.round + 1);
+        if (!nextRound.length) await deps.repo.insertOptions(keep.map((o, i) => ({ decision_id: decision.id, trip_id: trip.id, round: decision.round + 1, label: OPTION_LABELS[i],
           added_by_member_id: o.added_by_member_id, title: o.title, details: o.details, url: o.url, price_amount: o.price_amount,
           price_currency: o.price_currency, price_basis: o.price_basis, manual_usd: o.manual_usd, usd_amount: null, usd_source: null,
           fx_rate: null, rate_date: null, filtered: false, filter_reasons: [] })));
-        await deps.repo.updateDecision(decision.id, { round: decision.round + 1, status: 'collecting', recommended_option_id: null,
+        await logOnce(deps.repo, { trip_id: trip.id, decision_id: decision.id, kind: 'round_vetoed',
+          entry: { round: decision.round, vetoes: vetoes.map((v) => ({ displayName: names.get(v.member_id) || '', reason: v.reason })) } },
+        (row) => row.entry && row.entry.round === decision.round);
+        const flipped = await deps.repo.updateDecisionIf(decision.id, 'voting', { round: decision.round + 1, status: 'collecting', recommended_option_id: null,
           ...(decision.urgent ? { voting_ends_at: urgentVotingEnds(isoNow(ctx)) } : {}) });
+        if (!flipped) throw wrongState(LOST_RACE);
         return { status: 'collecting', round: decision.round + 1 };
       }
-      await deps.repo.updateDecision(decision.id, { status: 'organizer_call' });
+      if (!(await deps.repo.updateDecisionIf(decision.id, 'voting', { status: 'organizer_call' }))) throw wrongState(LOST_RACE);
       return { status: 'organizer_call' };
     }
     if (approvals > members.length / 2 && decision.recommended_option_id) {
@@ -302,10 +315,13 @@ export const organizerDecide = {
     }
     if (body.optionId === null) {
       const patch = { status: 'skipped', closed_rule: 'skipped', closed_at: isoNow(ctx) };
-      await deps.repo.updateDecision(decision.id, patch);
       await logClosed(ctx, 'decision_skipped', decision, patch, {});
+      if (!(await deps.repo.updateDecisionIf(decision.id, decision.status, patch))) throw wrongState(LOST_RACE);
       return { status: 'skipped' };
     }
+    // Brief decision 6: options that have not been through the hard-limit filter and the vote cannot be approved.
+    // An overdue decision in 'collecting' or 'comparing' can only be skipped (above) or compared first.
+    if (!['voting', 'organizer_call'].includes(decision.status)) throw wrongState('Compare the options and vote first, or skip this decision.');
     const optionId = uuidField(body, 'optionId');
     const options = await deps.repo.listOptions(decision.id, decision.round);
     const option = options.find((o) => o.id === optionId && !o.filtered);

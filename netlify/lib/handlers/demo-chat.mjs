@@ -28,9 +28,10 @@ export function createDemoChatHandler(deps) {
     const globalCap = intFromEnv(deps.env.DEMO_CHAT_GLOBAL_DAILY, DEFAULT_GLOBAL);
     const canned = (reason, remaining) => json({ reply: cannedReply(agentKey), canned: true, reason, remainingToday: Math.max(0, remaining), perVisitorLimit: perVisitor });
 
-    // 2. Visitor hash. No salt or no IP: fail closed with a canned reply.
-    const ip = (context && context.ip) || req.headers.get('x-nf-client-connection-ip');
-    if (!saltOk(deps.env.DEMO_SALT) || !ip) return canned('unavailable', 0);
+    // 2. Visitor hash. No salt: fail closed with a canned reply. The IP comes only from Netlify's context.ip (N15): request headers
+    // are client-controlled and are never trusted. Without it every visitor shares one bucket, so the caps still bound the cost.
+    const ip = context && typeof context.ip === 'string' && context.ip ? context.ip : 'no-ip';
+    if (!saltOk(deps.env.DEMO_SALT)) return canned('unavailable', 0);
     const today = utcDate(deps.now());
     const hash = visitorHash(deps.env.DEMO_SALT, today, ip);
 

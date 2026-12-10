@@ -125,7 +125,7 @@ export function validateTaskOutput(task, value, opts = {}) {
 }
 
 /**
- * Everything claude.mjs's callClaudeJson({task, system, user, schema, effort, maxTokens}) needs.
+ * Everything claude.mjs's callClaudeJson(deps, {system, user, schema, effort, maxTokens, validate}) needs.
  * @param {string} task a key of TASKS
  * @param {{ agentKind?: string, user: string, schemaOpts?: object }} p
  */

@@ -8,45 +8,30 @@ import { callClaudeJson } from '../claude.mjs';
 import { loadCeilings } from '../ceilings.mjs';
 import { scrubCeilings } from '../privacy.mjs';
 import { currentBy, currentArguments, loadGroupContext } from '../facts.mjs';
+import { takeQuota, finishQuota } from '../quota.mjs';
 import { MODEL_ID, LEAD_DAYS } from '../../../public/js/lib/constants.js';
 import { LIMITS } from '../../../public/js/lib/limits.js';
-import { utcDate } from '../../../public/js/lib/booking.js';
+import { urgentVotingEnds } from '../../../public/js/lib/booking.js';
 import { prepareCall, validateTaskOutput, parseAgentKey, resolveChatTask } from '../agents/tasks.mjs';
 import { buildAdvocateArgueInput, buildFacilitatorShapesInput, buildAdvocateScoreInput, buildFacilitatorTableInput,
   buildResearcherInput, buildChatInput, buildPanelSummaryInput } from '../agents/context.mjs';
 import { computeDecision, mergeFilterReasons, buildFacilitatorTableOutput, buildNoFitOutput, splitAdvocateScores,
   scoreRowsFromOutputs, tallyCompromises } from '../agents/scoring.mjs';
 
-const CHAT_TASKS = ['chat', 'panel_reply', 'panel_summary'];
-const HOUR_MS = 3_600_000;
-const DAY_MS = 86_400_000;
 const iso = (ms) => new Date(ms).toISOString();
 
-// ---------- quotas (contract 6.4.1) ----------
+// ---------- quotas (contract 6.4.1, review B2/N19) ----------
+// agent_quota_take reserves a ledger row atomically BEFORE any ceiling is loaded or prompt built; runClaude closes it
+// (status + token counts) in its finally. Denied: 429 + Retry-After. RPC error: generic 500 and no Claude call.
 
-function rateLimited(seconds) {
-  return new ApiError(429, 'rate_limited', 'You have reached the limit for now. Please try again later.', { retryAfterSeconds: Math.max(1, Math.ceil(seconds)) });
+/** One reservation per request. Panel steps are separate requests, so each takes its own. */
+async function reserve(ctx, taskName) {
+  ctx.quota = await takeQuota(ctx.deps, { userId: ctx.user.id, tripId: ctx.trip.id, task: taskName });
 }
 
-/** `calls` Claude calls about to be made by this user. Throws 429 before any call. */
-async function checkQuota(ctx, taskName, calls = 1) {
-  const { deps, user } = ctx;
-  const nowMs = deps.now();
-  const dayStart = Date.parse(`${utcDate(nowMs)}T00:00:00Z`);
-  const dayRows = await deps.repo.listAgentCalls({ userId: user.id, since: iso(dayStart) });
-  if (dayRows.length + calls > LIMITS.agentCallsPerDay) throw rateLimited((dayStart + DAY_MS - nowMs) / 1000);
-  if (CHAT_TASKS.includes(taskName)) {
-    const rows = await deps.repo.listAgentCalls({ userId: user.id, since: iso(nowMs - HOUR_MS), tasks: CHAT_TASKS });
-    if (rows.length + calls > LIMITS.chatPerHour) {
-      const oldest = rows.length ? Date.parse(rows[0].created_at) : nowMs;
-      throw rateLimited((oldest + HOUR_MS - nowMs) / 1000);
-    }
-  }
-}
-
-/** One Claude call with a ledger row for every attempt (counts only, no content). */
-async function runClaude(ctx, taskName, prepared, taskKey, validateOpts) {
-  const { deps, user, trip } = ctx;
+/** One Claude call. The reservation taken by reserve() is closed here, whatever happens (counts only, no content). */
+async function runClaude(ctx, _taskName, prepared, taskKey, validateOpts) {
+  const { deps } = ctx;
   let status = 'ok';
   let usage = null;
   try {
@@ -64,12 +49,7 @@ async function runClaude(ctx, taskName, prepared, taskKey, validateOpts) {
     usage = (err && err.usage) || null;
     throw err;
   } finally {
-    try {
-      await deps.repo.insertAgentCall({ user_id: user.id, trip_id: trip.id, task: taskName, status,
-        input_tokens: usage ? usage.inputTokens : null, output_tokens: usage ? usage.outputTokens : null, created_at: iso(deps.now()) });
-    } catch {
-      deps.log.error({ fn: 'agent', msg: 'ledger write failed' });
-    }
+    await finishQuota(deps, ctx.quota, status, usage);
   }
 }
 
@@ -112,7 +92,7 @@ async function advocateArgue(ctx) {
   const target = await tripMember(ctx, memberId);
   const answers = (await deps.repo.listAnswers(trip.id)).find((a) => a.member_id === memberId);
   if (!answers) throw wrongState('Save preferences first.');
-  await checkQuota(ctx, 'advocate_argue');
+  await reserve(ctx, 'advocate_argue');
   const ceilings = await loadCeilings(deps.db, trip.id);
   const built = buildAdvocateArgueInput({ trip, self: { memberId, displayName: target.display_name, answers }, ownCeilingUsd: ceilings.get(memberId) ?? null });
   const data = await runClaude(ctx, 'advocate_argue', prepareCall('advocate_argue', { user: built.user }), 'advocate_argue');
@@ -131,7 +111,7 @@ async function facilitatorShapes(ctx) {
     .map((m) => ({ memberId: m.id, displayName: m.display_name, answers: answers.find((a) => a.member_id === m.id),
       argument: argBy.get(m.id).output }));
   if (travelers.length < 2) throw wrongState('Run at least two advocates first.');
-  await checkQuota(ctx, 'facilitator_shapes');
+  await reserve(ctx, 'facilitator_shapes');
   const ceilings = await loadCeilings(deps.db, trip.id);
   const built = buildFacilitatorShapesInput({ trip, travelers });
   const data = await runClaude(ctx, 'facilitator_shapes', prepareCall('facilitator_shapes', { user: built.user }), 'facilitator_shapes');
@@ -157,7 +137,7 @@ async function advocateScore(ctx) {
   const { members, answers, scoring } = await scoringMembers(ctx);
   const target = scoring.find((m) => m.id === memberId);
   if (!target) throw wrongState('That traveler has no saved preferences.');
-  await checkQuota(ctx, 'advocate_score');
+  await reserve(ctx, 'advocate_score');
   const ceilings = await loadCeilings(deps.db, trip.id);
   const built = buildAdvocateScoreInput({ trip, charter: trip.charter, decision, ownCeilingUsd: ceilings.get(memberId) ?? null,
     self: { memberId, displayName: target.display_name, answers: answers.find((a) => a.member_id === memberId) },
@@ -201,12 +181,14 @@ async function facilitatorTable(ctx) {
     const output = buildNoFitOutput(round, filteredList);
     for (const p of optionPatches) await deps.repo.updateOption(p.id, p.patch);
     await deps.repo.insertAgentOutput({ trip_id: trip.id, decision_id: decision.id, round, kind: 'facilitator_table', output, published: true, model: 'code', created_by_user: user.id });
-    await deps.repo.updateDecision(decision.id, { round: round + 1, status: 'collecting', recommended_option_id: null });
+    // An urgent decision gets a fresh 48 h voting window for the new round (contract section 15 C4).
+    await deps.repo.updateDecision(decision.id, { round: round + 1, status: 'collecting', recommended_option_id: null,
+      ...(decision.urgent ? { voting_ends_at: urgentVotingEnds(iso(deps.now())) } : {}) });
     return { status: 'no_fit', output };
   }
 
   // Steps 4-5: code computes the table, one Claude call writes the words. Nothing is written before both succeed.
-  await checkQuota(ctx, 'facilitator_table');
+  await reserve(ctx, 'facilitator_table');
   const remainingIds = new Set(remaining.map((o) => o.id));
   const scoreRows = scoreRowsFromOutputs(current.map((r) => ({ memberId: r.member_id,
     scores: r.output.scores.filter((s) => remainingIds.has(s.optionId)) })));
@@ -236,7 +218,7 @@ async function researcherWhy(ctx) {
   requireOrganizer(member);
   const decisions = await deps.repo.listDecisions(trip.id);
   if (!decisions.length) throw wrongState('Set up the decisions first.');
-  await checkQuota(ctx, 'researcher_why');
+  await reserve(ctx, 'researcher_why');
   const ceilings = await loadCeilings(deps.db, trip.id);
   const built = buildResearcherInput({ trip, charter: trip.charter, queue: decisions.map((d) => ({ decisionId: d.id, type: d.type,
     priority: d.priority, decideBy: d.decide_by, urgent: d.urgent, leadDays: LEAD_DAYS[d.type] })) });
@@ -266,7 +248,7 @@ async function chat(ctx) {
   const parsed = parseKey(ctx, body.agentKey);
   const message = messageOf(body.message, 'message');
   if (parsed.kind === 'advocate') await tripMember(ctx, parsed.memberId);
-  await checkQuota(ctx, 'chat');
+  await reserve(ctx, 'chat');
   const ceilings = await loadCeilings(deps.db, trip.id);
   const taskKey = resolveChatTask({ agentKey: body.agentKey, viewerMemberId: member.id });
   const own = taskKey === 'chat_own_advocate';
@@ -306,7 +288,9 @@ async function panelStart(ctx) {
   const { deps, user, trip, body } = ctx;
   const question = messageOf(body.question, 'question');
   const steps = await panelSteps(ctx);
-  await checkQuota(ctx, 'panel_reply', steps.length); // all steps up front, no Claude call here
+  // No Claude call here. Each later step is its own request and takes its own quota. This row only caps how often panels can be started.
+  await reserve(ctx, 'panel_start');
+  await finishQuota(deps, ctx.quota, 'ok');
   const [row] = await deps.repo.insertChat([{ trip_id: trip.id, user_id: user.id, agent_key: 'panel', role: 'user', content: question, created_at: iso(deps.now()) }]);
   return { panelId: row.id, steps };
 }
@@ -319,7 +303,7 @@ async function panelReply(ctx) {
   if (!step) throw invalidInput('agentKey', 'That agent is not part of this panel.');
   const existing = await deps.repo.listChatByPanel(panel.id);
   if (existing.some((m) => m.role === 'assistant' && m.agent_key === step.agentKey)) throw wrongState('That agent has already answered.');
-  await checkQuota(ctx, 'panel_reply');
+  await reserve(ctx, 'panel_reply');
   const parsed = parseAgentKey(step.agentKey);
   const ceilings = await loadCeilings(deps.db, trip.id); // used only to scrub; panel prompts never contain a ceiling
   const context = await loadGroupContext(deps, trip, { agentKind: parsed.kind, targetMemberId: parsed.memberId ?? null });
@@ -340,7 +324,7 @@ async function panelSummary(ctx) {
   const answered = steps.filter((s) => s.kind === 'reply').length - missing.length;
   const done = saved.find((m) => m.role === 'assistant' && m.agent_key === 'facilitator');
   if (done) return { agentKey: 'facilitator', status: 'done', reply: done.content, messageId: done.id, answered, missing: missing.map((s) => s.agentKey) };
-  await checkQuota(ctx, 'panel_summary');
+  await reserve(ctx, 'panel_summary');
   const ceilings = await loadCeilings(deps.db, trip.id);
   const labelOf = new Map(steps.map((s) => [s.agentKey, s.label]));
   const context = await loadGroupContext(deps, trip, { agentKind: 'facilitator' });
@@ -367,6 +351,12 @@ export function createAgentHandler(deps) {
     meta.task = body.task;
     const tripId = requireUuid(body.tripId, 'tripId');
     const { trip, member } = await requireMember(deps, user.id, tripId);
-    return json(await impl({ deps, user, trip, member, body, task: body.task }));
+    const ctx = { deps, user, trip, member, body, task: body.task, quota: null };
+    try {
+      return json(await impl(ctx));
+    } finally {
+      // A reservation not closed by runClaude (an error before the call) is closed as a failed attempt.
+      await finishQuota(deps, ctx.quota, 'upstream_error');
+    }
   });
 }

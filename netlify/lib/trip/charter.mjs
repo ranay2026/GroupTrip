@@ -1,6 +1,6 @@
 // /api/trip actions: Phase 1 (Trip Charter).
 import { ApiError, invalidInput, wrongState } from '../http.mjs';
-import { dateField, isoNow, uuidField } from './util.mjs';
+import { dateField, isoNow, uuidField, logOnce } from './util.mjs';
 import { validUuid } from '../../../public/js/lib/validate.js';
 
 const needStatus = (trip, status) => {
@@ -25,15 +25,25 @@ async function tallyVotes(repo, trip) {
   return { shapes, counts, approvedBy };
 }
 
+/**
+ * Closes voting with compare-and-set on charter_status = 'voting'. Returns { winnerShapeId, tieShapeIds, trip },
+ * or null when another request already moved the trip (lost race: do nothing more).
+ */
 async function closeVotingCore(ctx, trip) {
   const { shapes, counts } = await tallyVotes(ctx.deps.repo, trip);
   const max = Math.max(0, ...counts.values());
   const winners = shapes.filter((s) => counts.get(s.id) === max).map((s) => s.id);
   const single = winners.length === 1;
-  await ctx.deps.repo.updateTrip(trip.id, { charter_status: 'voting_closed', winning_shape_id: single ? winners[0] : null, tie_shape_ids: single ? null : winners });
-  return { winnerShapeId: single ? winners[0] : null, tieShapeIds: single ? null : winners };
+  const row = await ctx.deps.repo.updateTripIf(trip.id, 'voting', { charter_status: 'voting_closed', winning_shape_id: single ? winners[0] : null, tie_shape_ids: single ? null : winners });
+  if (!row) return null;
+  return { winnerShapeId: single ? winners[0] : null, tieShapeIds: single ? null : winners, trip: row };
 }
 
+/**
+ * Locks the charter. Write order (contract section 6.1): the log entry first (skipped if it exists), then the status flip
+ * last, as compare-and-set on 'voting_closed', so a failed write can be retried and converges.
+ * Returns false when another request already moved the trip (lost race).
+ */
 async function lockCore(ctx, trip, commitmentDeadline) {
   const { repo } = ctx.deps;
   const { shapes, counts, approvedBy } = await tallyVotes(repo, trip);
@@ -56,10 +66,13 @@ async function lockCore(ctx, trip, commitmentDeadline) {
     window: { startMonth: shape.window_start_month, endMonth: shape.window_end_month },
     lengthDays: { min: shape.length_min_days, max: shape.length_max_days }, budgetBand: shape.budget_band,
     vibes: shape.vibes || [], nonNegotiables, commitmentDeadline, lockedAt };
-  await repo.updateTrip(trip.id, { charter, charter_status: 'locked', locked_at: lockedAt, commitment_deadline: commitmentDeadline });
-  await repo.insertLog({ trip_id: trip.id, kind: 'charter_locked', entry: { ...charter,
+  await logOnce(repo, { trip_id: trip.id, kind: 'charter_locked', entry: { ...charter,
     votes: shapes.map((s) => ({ shapeId: s.id, title: s.title, approvals: counts.get(s.id), approvedBy: approvedBy.get(s.id) })) } });
+  const row = await repo.updateTripIf(trip.id, 'voting_closed', { charter, charter_status: 'locked', locked_at: lockedAt, commitment_deadline: commitmentDeadline });
+  return Boolean(row);
 }
+
+const LOST_RACE = 'That is not possible at this stage of the charter.';
 
 export const openVoting = {
   auth: 'organizer', target: 'trip',
@@ -105,7 +118,9 @@ export const closeVoting = {
   auth: 'organizer', target: 'trip',
   async run(ctx) {
     needStatus(ctx.trip, 'voting');
-    return closeVotingCore(ctx, ctx.trip);
+    const r = await closeVotingCore(ctx, ctx.trip);
+    if (!r) throw wrongState(LOST_RACE); // another request closed voting first
+    return { winnerShapeId: r.winnerShapeId, tieShapeIds: r.tieShapeIds };
   }
 };
 
@@ -128,7 +143,7 @@ export const lockCharter = {
     if (!trip.winning_shape_id) throw wrongState('Resolve the tie first.');
     const deadline = dateField(ctx.body, 'commitmentDeadline');
     if (deadline <= today) throw invalidInput('commitmentDeadline', 'The commitment deadline must be in the future.');
-    await lockCore(ctx, trip, deadline);
+    if (!(await lockCore(ctx, trip, deadline))) throw wrongState(LOST_RACE);
     return {};
   }
 };
@@ -145,23 +160,20 @@ export const setCommitment = {
   }
 };
 
-/** Idempotent deadline sweep, called on every trip page load. */
+/**
+ * Idempotent deadline sweep, called on every trip page load. Auto-lock happens only in the same call that closed voting
+ * (so never after an organizer closed early or resolved a tie), with a single winner and a commitment deadline already set.
+ * Both steps are compare-and-set: of several simultaneous page loads exactly one closes (and locks); the others return changed:false.
+ */
 export const refresh = {
   auth: 'member', target: 'trip',
   async run(ctx) {
-    let trip = ctx.trip;
-    let changed = false;
-    if (trip.charter_status === 'voting' && trip.voting_deadline && ctx.today > trip.voting_deadline) {
-      await closeVotingCore(ctx, trip);
-      trip = await ctx.deps.repo.getTrip(trip.id);
-      changed = true;
-    }
-    // Auto-lock only on the voting-deadline path, with a single winner and a commitment deadline already set.
-    if (trip.charter_status === 'voting_closed' && trip.voting_deadline && ctx.today > trip.voting_deadline
-      && trip.winning_shape_id && !trip.tie_shape_ids && trip.commitment_deadline) {
-      await lockCore(ctx, trip, trip.commitment_deadline);
-      changed = true;
-    }
-    return { changed };
+    const { trip } = ctx;
+    if (!(trip.charter_status === 'voting' && trip.voting_deadline && ctx.today > trip.voting_deadline)) return { changed: false };
+    const closed = await closeVotingCore(ctx, trip);
+    if (!closed) return { changed: false }; // lost the race: the winning request does the rest
+    const t = closed.trip;
+    if (t.winning_shape_id && !t.tie_shape_ids && t.commitment_deadline) await lockCore(ctx, t, t.commitment_deadline);
+    return { changed: true };
   }
 };

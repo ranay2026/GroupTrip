@@ -67,6 +67,10 @@ export function checkExpectations(c, value, meta = {}) {
   for (const [opt, max] of Object.entries(e.scoreAtMost ?? {})) {
     if (!(byOption[opt]?.score <= max)) fails.push(`score ${opt} = ${byOption[opt]?.score}, expected <= ${max}`);
   }
+  for (const [opt, [lo, hi]] of Object.entries(e.scoreBetween ?? {})) {
+    const v = byOption[opt]?.score;
+    if (!(v >= lo && v <= hi)) fails.push(`score ${opt} = ${v}, expected ${lo}..${hi}`);
+  }
   if (e.scoreHigher) {
     const [hi, lo] = e.scoreHigher;
     if (!(byOption[hi]?.score > byOption[lo]?.score)) fails.push(`expected ${hi} to score above ${lo}`);

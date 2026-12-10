@@ -95,6 +95,8 @@ export function createRepo(db) {
     // trips
     async insertTrip(row) { return (await db.insert('trips', [row]))[0]; },
     async updateTrip(id, patch) { return (await db.update('trips', { id }, patch))[0] || null; },
+    /** Compare-and-set: updates only while charter_status still equals `expectedStatus`. Returns the row, or null when nothing was updated (lost race). */
+    async updateTripIf(id, expectedStatus, patch) { return (await db.update('trips', { id, charter_status: expectedStatus }, patch))[0] || null; },
     async insertMember(row) { return (await db.insert('trip_members', [row]))[0]; },
     async updateMember(id, patch) { return (await db.update('trip_members', { id }, patch))[0] || null; },
     getInviteByCode: (code) => one('trip_invites', { code }),
@@ -116,6 +118,8 @@ export function createRepo(db) {
     getDecision: (id) => one('decisions', { id }),
     insertDecisions: (rows) => db.insert('decisions', rows),
     async updateDecision(id, patch) { return (await db.update('decisions', { id }, patch))[0] || null; },
+    /** Compare-and-set on decisions.status (see updateTripIf). */
+    async updateDecisionIf(id, expectedStatus, patch) { return (await db.update('decisions', { id, status: expectedStatus }, patch))[0] || null; },
     listOptions: (decisionId, round) => db.select('options', { where: round == null ? { decision_id: decisionId } : { decision_id: decisionId, round }, order: [['label', 'asc']] }),
     getOption: (id) => one('options', { id }),
     async insertOption(row) { return (await db.insert('options', [row]))[0]; },
@@ -136,6 +140,8 @@ export function createRepo(db) {
     },
     listOptionFlags: (decisionId, round) => db.select('option_flags', { where: { decision_id: decisionId, round } }),
     insertLog: (row) => db.insert('decision_log', [row]),
+    /** Log rows of one kind for a trip (optionally one decision), oldest first. decision_log is append-only: rows are never updated or deleted. */
+    listLogs: (tripId, kind, decisionId) => db.select('decision_log', { where: { trip_id: tripId, kind, ...(decisionId ? { decision_id: decisionId } : {}) }, order: [['created_at', 'asc']] }),
     // chat
     insertChat: (rows) => db.insert('chat_messages', rows),
     listChat: ({ userId, tripId, agentKey, limit = 10 }) => db.select('chat_messages', { where: { user_id: userId, trip_id: tripId, agent_key: agentKey, panel_id: null }, order: newestFirst, limit }),
@@ -144,6 +150,11 @@ export function createRepo(db) {
     // usage ledger
     async insertAgentCall(row) { await db.insert('agent_calls', [row]); },
     listAgentCalls: ({ userId, since, tasks }) => db.select('agent_calls', { where: { user_id: userId, created_at: { gte: since }, ...(tasks ? { task: tasks } : {}) }, columns: 'created_at,task', order: [['created_at', 'asc']], limit: 1000 }),
+    // atomic quota (SQL functions agent_quota_take / agent_quota_finish, service role only)
+    agentQuotaTake: ({ userId, tripId, task, hourlyCap, dailyCap, globalDailyCap }) => db.rpc('agent_quota_take',
+      { p_user_id: userId, p_trip_id: tripId, p_task: task, p_hourly_cap: hourlyCap, p_daily_cap: dailyCap, p_global_daily_cap: globalDailyCap }),
+    agentQuotaFinish: (callId, status, inputTokens, outputTokens) => db.rpc('agent_quota_finish',
+      { p_call_id: callId, p_status: status, p_input_tokens: inputTokens, p_output_tokens: outputTokens }),
     // fx
     listFxFetchedOn: (day) => db.select('fx_rates', { where: { base: 'USD', fetched_on: day } }),
     async listLatestFx() {

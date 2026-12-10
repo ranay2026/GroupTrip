@@ -41,8 +41,14 @@ test('every system prompt carries the shared injection, privacy, honesty and JSO
 
 test('advocates argue for their traveler; group-visible outputs never mention the ceiling', () => {
   for (const p of [ADVOCATE_ARGUE, ADVOCATE_SCORE]) assert.match(p, /Argue for what they want/);
-  assert.match(ADVOCATE_ARGUE, /Never mention the ceiling/);
-  assert.match(ADVOCATE_SCORE, /Reasons must not mention the budget ceiling/);
+  assert.match(ADVOCATE_ARGUE, /Never mention a ceiling, a private budget/);
+  assert.match(ADVOCATE_SCORE, /Reasons must not mention a private budget or ceiling/);
+  // N8: group-visible tasks are told they never get the amount, and to read the server's facts.
+  for (const p of [ADVOCATE_ARGUE, ADVOCATE_SCORE]) assert.match(p, /You are never given the budget amount/);
+  assert.match(ADVOCATE_ARGUE, /costStance/);
+  assert.match(ADVOCATE_SCORE, /fitsYourTravelersBudget/);
+  assert.match(ADVOCATE_SCORE, /Never flag "budget" when it is true/);
+  assert.match(SHARED_RULES, /Never copy it, quote it or describe what is in it/);
   assert.match(ADVOCATE_SCORE, /Put limits only in hardLimitViolations/);
   assert.match(ADVOCATE_CHAT_OWN, /State the ceiling number only if they ask/);
   for (const p of [ADVOCATE_CHAT_OTHER, ADVOCATE_PANEL]) assert.match(p, /no access to any private budget ceiling/);
